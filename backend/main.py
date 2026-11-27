@@ -4,7 +4,12 @@ import logging
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
-from backend.api import routes_auth
+from backend.api import (
+    routes_auth,
+    routes_challenges,
+    routes_instances,
+    routes_scoreboard,
+)
 from backend.core.config import settings
 from backend.core.database import Base, engine
 from backend.services.websocket_mgr import scoreboard_ws_manager
@@ -60,8 +65,11 @@ async def health_check():
 
 
 # Inclusion des routes avec prefixe /api et /api/v1 (compatibilite totale front Vue 3)
-app.include_router(routes_auth.router, prefix="/api")
-app.include_router(routes_auth.router, prefix=settings.API_V1_STR)
+for prefix in ["/api", settings.API_V1_STR]:
+    app.include_router(routes_auth.router, prefix=prefix)
+    app.include_router(routes_challenges.router, prefix=prefix)
+    app.include_router(routes_instances.router, prefix=prefix)
+    app.include_router(routes_scoreboard.router, prefix=prefix)
 
 
 # WebSocket pour le Scoreboard temps reel
