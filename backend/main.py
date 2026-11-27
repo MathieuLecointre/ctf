@@ -45,7 +45,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Endpoint de verification de l'etat de l'API
+# Endpoint de verification de l'etat de l'API (accessible sur /health, /api/health et /api/v1/health)
+@app.get("/health", tags=["Monitoring"])
+@app.get("/api/health", tags=["Monitoring"])
 @app.get(f"{settings.API_V1_STR}/health", tags=["Monitoring"])
 async def health_check():
     """Endpoint de sanite pour Traefik, Docker et Prometheus."""
@@ -57,7 +59,8 @@ async def health_check():
     }
 
 
-# Inclusion des routes
+# Inclusion des routes avec prefixe /api et /api/v1 (compatibilite totale front Vue 3)
+app.include_router(routes_auth.router, prefix="/api")
 app.include_router(routes_auth.router, prefix=settings.API_V1_STR)
 
 

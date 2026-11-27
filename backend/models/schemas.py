@@ -1,6 +1,6 @@
 from datetime import datetime
-from typing import Annotated, List, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from typing import Annotated, Any, Dict, List, Optional
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 # Format d'email tolerant pour les domaines internes/locaux (ex: ctf.local, u-picardie.fr)
 EmailField = Annotated[
@@ -22,13 +22,41 @@ class UserBase(BaseModel):
     email: EmailField
 
 
-class UserCreate(UserBase):
-    mot_de_passe: str = Field(..., min_length=8, max_length=100, examples=["M0tDeP@sseSecurise"])
+class UserCreate(BaseModel):
+    pseudo: Optional[str] = Field(None, min_length=3, max_length=50, examples=["cybershark"])
+    username: Optional[str] = Field(None, min_length=3, max_length=50, examples=["cybershark"])
+    email: EmailField
+    mot_de_passe: Optional[str] = Field(None, min_length=8, max_length=100, examples=["M0tDeP@sseSecurise"])
+    password: Optional[str] = Field(None, min_length=8, max_length=100, examples=["M0tDeP@sseSecurise"])
+
+    @model_validator(mode="after")
+    def reconcile_fields(self):
+        # Supporte a la fois pseudo (MLD) et username (Frontend)
+        if not self.pseudo and not self.username:
+            raise ValueError("Le pseudo (ou username) est requis.")
+        if not self.pseudo:
+            self.pseudo = self.username
+
+        # Supporte a la fois mot_de_passe (MLD) et password (Frontend)
+        if not self.mot_de_passe and not self.password:
+            raise ValueError("Le mot de passe (ou password) est requis.")
+        if not self.mot_de_passe:
+            self.mot_de_passe = self.password
+        return self
 
 
 class UserLogin(BaseModel):
     email: EmailField
-    mot_de_passe: str
+    mot_de_passe: Optional[str] = None
+    password: Optional[str] = None
+
+    @model_validator(mode="after")
+    def reconcile_password(self):
+        if not self.mot_de_passe and not self.password:
+            raise ValueError("Le mot de passe (mot_de_passe ou password) est requis.")
+        if not self.mot_de_passe:
+            self.mot_de_passe = self.password
+        return self
 
 
 class UserUpdate(BaseModel):
@@ -52,6 +80,7 @@ class Token(BaseModel):
     role: str
     id_utilisateur: int
     pseudo: str
+    user: Optional[Dict[str, Any]] = None
 
 
 class TokenPayload(BaseModel):
