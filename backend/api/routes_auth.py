@@ -102,12 +102,33 @@ async def login_json(
         role=user.role
     )
 
+    # Calcul du score actuel pour enrichir le profil renvoye au front
+    query_score = (
+        select(func.coalesce(func.sum(Challenge.points), 0))
+        .select_from(Soumission)
+        .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+        .where(
+            Soumission.id_utilisateur == user.id_utilisateur,
+            Soumission.est_valide == True
+        )
+    )
+    user_score = (await db.execute(query_score)).scalar() or 0
+
     return Token(
         access_token=access_token,
         token_type="bearer",
         role=user.role,
         id_utilisateur=user.id_utilisateur,
-        pseudo=user.pseudo
+        pseudo=user.pseudo,
+        user={
+            "id": user.id_utilisateur,
+            "username": user.pseudo,
+            "pseudo": user.pseudo,
+            "email": user.email,
+            "role": user.role,
+            "score": user_score,
+            "joined_at": user.date_inscription.strftime("%d %B %Y") if user.date_inscription else "15 Octobre 2026"
+        }
     )
 
 
@@ -143,12 +164,33 @@ async def login_oauth(
         role=user.role
     )
 
+    # Calcul du score actuel pour enrichir le profil renvoye au front
+    query_score = (
+        select(func.coalesce(func.sum(Challenge.points), 0))
+        .select_from(Soumission)
+        .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+        .where(
+            Soumission.id_utilisateur == user.id_utilisateur,
+            Soumission.est_valide == True
+        )
+    )
+    user_score = (await db.execute(query_score)).scalar() or 0
+
     return Token(
         access_token=access_token,
         token_type="bearer",
         role=user.role,
         id_utilisateur=user.id_utilisateur,
-        pseudo=user.pseudo
+        pseudo=user.pseudo,
+        user={
+            "id": user.id_utilisateur,
+            "username": user.pseudo,
+            "pseudo": user.pseudo,
+            "email": user.email,
+            "role": user.role,
+            "score": user_score,
+            "joined_at": user.date_inscription.strftime("%d %B %Y") if user.date_inscription else "15 Octobre 2026"
+        }
     )
 
 
@@ -183,6 +225,6 @@ async def read_current_user_profile(
         pseudo=current_user.pseudo,
         email=current_user.email,
         role=current_user.role,
-        date_inscription=current_user.date_inscription,
+        date_inscription=current_user.date_inscription or datetime.now(timezone.utc),
         score=user_score
     )

@@ -1,4 +1,16 @@
 """Module API : routes et endpoints FastAPI."""
-from backend.api import deps, routes_auth
+from backend.api import (
+    deps,
+    routes_auth,
+    routes_challenges,
+    routes_instances,
+    routes_scoreboard,
+)
 
-__all__ = ["deps", "routes_auth"]
+__all__ = [
+    "deps",
+    "routes_auth",
+    "routes_challenges",
+    "routes_instances",
+    "routes_scoreboard",
+]
