@@ -12,6 +12,10 @@ from backend.api import (
 )
 from backend.core.config import settings
 from backend.core.database import Base, engine
+from backend.services.cleanup_service import (
+    cleanup_expired_instances,
+    cleanup_worker_loop,
+)
 from backend.services.websocket_mgr import scoreboard_ws_manager
 
 logging.basicConfig(level=logging.INFO)
@@ -22,10 +26,21 @@ logger = logging.getLogger("ctf.backend")
 async def lifespan(app: FastAPI):
     """
     Gestionnaire du cycle de vie de l'application FastAPI.
+    Demarre le worker de nettoyage d'instances et libere les ressources a l'arret.
     """
     logger.info("Demarrage de l'API CTF Platform...")
+    # Lancement du worker d'arriere-plan pour detruire les conteneurs apres 60 min (CdC 3.4)
+    cleanup_task = asyncio.create_task(cleanup_worker_loop(interval_seconds=60))
+
     yield
+
     logger.info("Arret de l'API CTF Platform...")
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
+
     try:
         await engine.dispose()
     except Exception:

@@ -1,4 +1,8 @@
-"""Module services : logique metier, orchestration Docker et WebSockets."""
+"""Module services : logique metier, orchestration Docker, WebSockets et taches de fond."""
+from backend.services.cleanup_service import (
+    cleanup_expired_instances,
+    cleanup_worker_loop,
+)
 from backend.services.docker_manager import (
     DockerManager,
     DockerManagerError,
@@ -19,4 +23,6 @@ __all__ = [
     "InstanceNotFoundError",
     "ConnectionManager",
     "scoreboard_ws_manager",
+    "cleanup_expired_instances",
+    "cleanup_worker_loop",
 ]

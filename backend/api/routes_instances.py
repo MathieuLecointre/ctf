@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.api.deps import get_current_user
+from backend.api.deps import get_current_admin, get_current_user
 from backend.core.config import settings
 from backend.core.database import get_db
 from backend.models.db_models import Challenge, Instance, Utilisateur
@@ -244,3 +244,21 @@ async def get_my_active_instances(
         })
 
     return instances_list
+
+
+@router.post(
+    "/admin/instances/cleanup",
+    summary="Admin: Declencher manuellement le nettoyage des instances expirees"
+)
+async def manual_cleanup_trigger(
+    current_admin: Utilisateur = Depends(get_current_admin)
+) -> Any:
+    """Declenche immediatement la destruction des conteneurs dont la duree de 60 min est depassee."""
+    from backend.services.cleanup_service import cleanup_expired_instances
+    cleaned_count = await cleanup_expired_instances()
+    return {
+        "success": True,
+        "cleaned_count": cleaned_count,
+        "message": f"{cleaned_count} conteneur(s) expiré(s) nettoyé(s) avec succès."
+    }
+
