@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_user
 from backend.core.database import get_db
+from backend.core.rate_limiter import rate_limit
 from backend.core.security import (
     ROLE_JOUEUR,
     create_access_token,
@@ -77,6 +78,7 @@ async def register(
 @router.post(
     "/login",
     response_model=Token,
+    dependencies=[Depends(rate_limit(max_requests=10, window_seconds=60, action="auth_login"))],
     summary="Connexion et generation de token JWT (format JSON)"
 )
 async def login_json(

@@ -5,6 +5,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_admin, get_current_user, oauth2_scheme
 from backend.core.database import get_db
+from backend.core.rate_limiter import rate_limit
 from backend.core.security import decode_access_token, is_valid_flag_format
 from backend.models.db_models import (
     Badge,
@@ -157,6 +158,7 @@ async def get_challenge_details(
 
 @router.post(
     "/challenges/{challenge_id}/flag",
+    dependencies=[Depends(rate_limit(max_requests=10, window_seconds=60, action="flag_submit"))],
     summary="Validation d'un flag pour un defi"
 )
 async def submit_challenge_flag(
