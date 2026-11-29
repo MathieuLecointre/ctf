@@ -5,6 +5,7 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 
 from backend.api import (
+    routes_admin,
     routes_auth,
     routes_challenges,
     routes_instances,
@@ -85,6 +86,7 @@ for prefix in ["/api", settings.API_V1_STR]:
     app.include_router(routes_challenges.router, prefix=prefix)
     app.include_router(routes_instances.router, prefix=prefix)
     app.include_router(routes_scoreboard.router, prefix=prefix)
+    app.include_router(routes_admin.router, prefix=prefix)
 
 
 # WebSocket pour le Scoreboard temps reel

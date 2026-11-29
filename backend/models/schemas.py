@@ -93,27 +93,84 @@ class TokenPayload(BaseModel):
 # Schemas CHALLENGE
 # ==============================================================================
 
-class ChallengeBase(BaseModel):
-    titre: str = Field(..., min_length=3, max_length=100)
+class ChallengeCreate(BaseModel):
+    titre: Optional[str] = None
+    title: Optional[str] = None
     description: str
-    categorie: str = Field(..., max_length=50, examples=["Web", "Reseau", "Crypto", "Systeme", "Forensic"])
-    difficulte: int = Field(..., ge=1, le=5, description="Niveau de 1 a 5")
-    points: int = Field(..., gt=0, examples=[50, 100, 300])
+    categorie: Optional[str] = None
+    category: Optional[str] = None
+    difficulte: Optional[int] = None
+    difficulty: Optional[int] = None
+    points: int = Field(..., gt=0)
+    flag_attendu: Optional[str] = None
+    flag: Optional[str] = None
+    image_docker: Optional[str] = None
+    dockerImage: Optional[str] = None
 
+    @model_validator(mode="after")
+    def reconcile_challenge_fields(self):
+        # Titre
+        if not self.titre and not self.title:
+            raise ValueError("Le titre (ou title) est obligatoire.")
+        self.titre = self.titre or self.title
 
-class ChallengeCreate(ChallengeBase):
-    flag_attendu: str = Field(..., description="Flag valide au format CTF{...}")
-    image_docker: str = Field(..., max_length=150, examples=["ctf/web-sqli:latest"])
+        # Categorie
+        if not self.categorie and not self.category:
+            raise ValueError("La categorie (ou category) est obligatoire.")
+        self.categorie = self.categorie or self.category
+
+        # Difficulte
+        self.difficulte = self.difficulte or self.difficulty or 1
+        if self.difficulte < 1 or self.difficulte > 5:
+            raise ValueError("La difficulte doit etre comprise entre 1 et 5.")
+
+        # Flag
+        if not self.flag_attendu and not self.flag:
+            raise ValueError("Le flag attendu (ou flag) est obligatoire.")
+        self.flag_attendu = self.flag_attendu or self.flag
+
+        # Image Docker
+        if not self.image_docker and not self.dockerImage:
+            raise ValueError("L'image Docker (ou dockerImage) est obligatoire.")
+        self.image_docker = self.image_docker or self.dockerImage
+        return self
 
 
 class ChallengeUpdate(BaseModel):
     titre: Optional[str] = None
+    title: Optional[str] = None
     description: Optional[str] = None
     categorie: Optional[str] = None
-    difficulte: Optional[int] = Field(None, ge=1, le=5)
-    points: Optional[int] = Field(None, gt=0)
+    category: Optional[str] = None
+    difficulte: Optional[int] = None
+    difficulty: Optional[int] = None
+    points: Optional[int] = None
     flag_attendu: Optional[str] = None
+    flag: Optional[str] = None
     image_docker: Optional[str] = None
+    dockerImage: Optional[str] = None
+
+    @model_validator(mode="after")
+    def reconcile_update_fields(self):
+        if self.title and not self.titre:
+            self.titre = self.title
+        if self.category and not self.categorie:
+            self.categorie = self.category
+        if self.difficulty and not self.difficulte:
+            self.difficulte = self.difficulty
+        if self.flag and not self.flag_attendu:
+            self.flag_attendu = self.flag
+        if self.dockerImage and not self.image_docker:
+            self.image_docker = self.dockerImage
+        return self
+
+
+class ChallengeBase(BaseModel):
+    titre: str
+    description: str
+    categorie: str
+    difficulte: int
+    points: int
 
 
 class ChallengePublic(ChallengeBase):
@@ -131,6 +188,84 @@ class ChallengeAdmin(ChallengeBase):
     image_docker: str
 
     model_config = ConfigDict(from_attributes=True)
+
+
+# ==============================================================================
+# Schemas ADMINISTRATION & ANALYTICS (CdC section 3.3)
+# ==============================================================================
+
+class AdminUserResponse(BaseModel):
+    id_utilisateur: int
+    pseudo: str
+    email: str
+    role: str
+    date_inscription: datetime
+    score_total: int = 0
+    nb_resolutions: int = 0
+    instances_actives: int = 0
+    is_banned: bool = False
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class AdminUserResetPassword(BaseModel):
+    nouveau_mot_de_passe: str = Field(..., min_length=8, max_length=100)
+
+
+class AdminUserUpdateRole(BaseModel):
+    role: str = Field(..., pattern=r"^(joueur|admin)$")
+
+
+class AdminInfrastructureContainer(BaseModel):
+    id_instance: int
+    id_utilisateur: int
+    pseudo_joueur: str
+    id_challenge: int
+    titre_challenge: str
+    url_cible: str
+    duree_ecoulee_secondes: int
+    temps_restant_secondes: int
+    statut: str
+
+
+class AdminInfrastructureStats(BaseModel):
+    total_conteneurs_actifs: int
+    limite_max_conseillee: int = 30
+    memoire_allouee_estimee_mo: int
+    cpu_alloue_estime: float
+    orchestrateur_mode: str
+    instances_actives: List[AdminInfrastructureContainer]
+
+
+class ChallengeAnalyticsItem(BaseModel):
+    id_challenge: int
+    titre: str
+    categorie: str
+    difficulte: int
+    points: int
+    total_resolutions: int
+    taux_completion_pourcent: float
+    temps_moyen_resolution_secondes: Optional[int] = None
+
+
+class SuspiciousActivityAlert(BaseModel):
+    id_utilisateur: int
+    pseudo: str
+    id_challenge: int
+    titre_challenge: str
+    nb_echecs_recents: int
+    niveau_gravite: str  # "moyen" | "eleve" | "critique"
+    message: str
+    derniere_tentative: datetime
+
+
+class AdminAnalyticsResponse(BaseModel):
+    total_inscrits: int
+    total_soumissions: int
+    total_flags_valides: int
+    taux_succes_global_pourcent: float
+    challenges_stats: List[ChallengeAnalyticsItem]
+    alertes_triche_bruteforce: List[SuspiciousActivityAlert]
 
 
 # ==============================================================================
