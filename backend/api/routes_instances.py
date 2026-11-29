@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.api.deps import get_current_admin, get_current_user
 from backend.core.config import settings
 from backend.core.database import get_db
+from backend.core.rate_limiter import rate_limit
 from backend.models.db_models import Challenge, Instance, Utilisateur
 from backend.models.schemas import InstanceResponse
 from backend.services.docker_manager import docker_manager
@@ -16,6 +17,7 @@ router = APIRouter(tags=["Instances"])
 
 @router.post(
     "/challenges/{challenge_id}/instance/start",
+    dependencies=[Depends(rate_limit(max_requests=5, window_seconds=60, action="instance_start"))],
     summary="Demarrer une instance de challenge dediee"
 )
 async def start_challenge_instance(
