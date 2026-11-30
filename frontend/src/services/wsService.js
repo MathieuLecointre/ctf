@@ -32,11 +32,11 @@ class WebSocketService {
     this.mockChallenges = [
       'SQL Injection — Blind',
       'XSS Stockée',
+      'Command Injection (Convertisseur)',
+      'Path Traversal / LFI',
       'IDOR API Profil',
-      'CSRF Email Takeover',
-      'SSRF Intranet Recon',
-      'JWT Auth Bypass',
-      'Crypto Web (Padding Oracle)'
+      'SSRF Metadata',
+      'JWT Algorithm Confusion'
     ]
 
     this.connect()

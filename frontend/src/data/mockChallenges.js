@@ -1,14 +1,13 @@
 /**
- * Mocked CTF Challenges Data - V1 Specifications
+ * Mocked CTF Challenges Data - V1 Official Catalog
  * 100% Web HTTPS via Traefik Reverse Proxy
- * Zero Lorem Ipsum - Realistic technical descriptions & scenarios
  * Docker images strictly conforming to the orchestrator whitelist (^ctf/...)
  */
 
 export const mockChallenges = [
   {
     id: 'sqli-blind',
-    title: 'SQL Injection — Blind (Boolean & Time-Based)',
+    title: 'SQL Injection — Blind (Booléenne & Temporelle)',
     category: 'Web - Injection',
     categoryCode: 'WEB',
     author: 'SecurityLab',
@@ -29,7 +28,7 @@ Format du flag attendu : CTF{...}`,
   },
   {
     id: 'xss-stored',
-    title: 'XSS Stockée — Cookie Stealing & Session Hijacking',
+    title: 'XSS Stockée — Bot Modérateur & Vol de Cookie',
     category: 'Web - Client-Side',
     categoryCode: 'WEB',
     author: 'AuditTeam',
@@ -49,51 +48,72 @@ Format du flag attendu : CTF{...}`,
     flag: 'CTF{st0r3d_xss_c00k13_h1j4ck_succ3ss}'
   },
   {
+    id: 'cmdi-converter',
+    title: 'Command Injection — Convertisseur d\'Images',
+    category: 'Web - Injection',
+    categoryCode: 'WEB',
+    author: '0xCyber',
+    points: 40,
+    difficulty: 3,
+    solvedPercent: 48,
+    borderAccent: 'border-emerald-500/80',
+    badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+    description: `L'outil de redimensionnement d'avatars utilise un appel système shell vers ImageMagick en concaténant directement le nom de fichier et le format cible fournis par l'utilisateur sans échappement.
+
+Détournez la commande système sous-jacente via des séparateurs shell (;, &&, | ou $()) afin de lire le contenu du fichier /flag.txt sur le conteneur applicatif.
+
+Format du flag attendu : CTF{...}`,
+    targetSubdomain: 'cmdi-converter-chal',
+    targetUrl: 'https://e8b2c4d9.chal.ctf.upjv.local',
+    dockerImage: 'ctf/web-cmdi-converter:1.0',
+    flag: 'CTF{cmd1_1m4g3_c0nv3rt3r_sh3ll_pwn}'
+  },
+  {
+    id: 'lfi-traversal',
+    title: 'Path Traversal / LFI — Inclusion de Fichiers',
+    category: 'Web - Server-Side',
+    categoryCode: 'WEB',
+    author: 'SeisSiete',
+    points: 35,
+    difficulty: 3,
+    solvedPercent: 51,
+    borderAccent: 'border-red-500/80',
+    badgeColor: 'text-red-400 bg-red-500/10 border-red-500/30',
+    description: `La visionneuse de documentation interne charge dynamiquement les guides PDF et Markdown via le paramètre GET ?doc=guide.md sans validation stricte du chemin canonique.
+
+Exploitez une traversée de répertoires (../) ou les wrappers applicatifs pour remonter l'arborescence du système de fichiers et extraire le secret stocké dans /etc/ctf/secret_flag.conf.
+
+Format du flag attendu : CTF{...}`,
+    targetSubdomain: 'lfi-traversal-chal',
+    targetUrl: 'https://7a3b9c2e.chal.ctf.upjv.local',
+    dockerImage: 'ctf/web-lfi-traversal:1.0',
+    flag: 'CTF{lf1_p4th_tr4v3rs4l_r00t_r34d}'
+  },
+  {
     id: 'idor-profile',
-    title: 'IDOR — Broken Object Level Authorization',
+    title: 'IDOR — API REST Étudiante Non Protégée',
     category: 'Web - API & Auth',
     categoryCode: 'WEB',
     author: 'Admin',
     points: 20,
     difficulty: 1,
     solvedPercent: 82,
-    borderAccent: 'border-emerald-500/80',
-    badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
+    borderAccent: 'border-purple-500/80',
+    badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
     description: `L'API REST du portail de scolarité expose l'endpoint :
-GET /api/v1/students/{uuid}/dossier
+GET /api/v1/students/{id}/dossier
 
-Le contrôle d'accès vérifie que vous êtes connecté, mais n'associe pas le jeton de session à la ressource demandée dans l'URI. En observant les requêtes réseau et en identifiant la structure des UUID, inspectez le dossier de l'examinateur principal "root_examiner" pour récupérer le flag de validation.
+Le contrôle d'accès vérifie que vous êtes connecté, mais n'associe pas le jeton de session à la ressource demandée dans l'URI. En observant les requêtes réseau et en énumérant les identifiants, inspectez le dossier de l'examinateur principal "root_examiner" pour récupérer le flag de validation.
 
 Format du flag attendu : CTF{...}`,
-    targetSubdomain: 'idor-api-chal',
+    targetSubdomain: 'idor-profile-chal',
     targetUrl: 'https://c1f8e4a7.chal.ctf.upjv.local',
-    dockerImage: 'ctf/web-idor-api:1.2',
+    dockerImage: 'ctf/web-idor-profile:1.0',
     flag: 'CTF{1d0r_unpr0t3ct3d_4p1_3ndp01nt}'
   },
   {
-    id: 'csrf-email',
-    title: 'CSRF — Account Takeover sans SameSite',
-    category: 'Web - Client-Side',
-    categoryCode: 'WEB',
-    author: 'SeisSiete',
-    points: 30,
-    difficulty: 2,
-    solvedPercent: 58,
-    borderAccent: 'border-blue-500/80',
-    badgeColor: 'text-blue-400 bg-blue-500/10 border-blue-500/30',
-    description: `Le formulaire de changement d'adresse de messagerie principale effectue une requête POST non protégée contre les attaques par falsification de requête inter-sites (aucun jeton CSRF et cookies de session sans attribut SameSite).
-
-Concevez une page web externe qui force le navigateur de la victime connectée à envoyer une requête de mise à jour d'email vers votre adresse. Un script de simulation admin visitera votre exploit.
-
-Format du flag attendu : CTF{...}`,
-    targetSubdomain: 'csrf-takeover-chal',
-    targetUrl: 'https://e8b2c4d9.chal.ctf.upjv.local',
-    dockerImage: 'ctf/web-csrf-takeover:1.0',
-    flag: 'CTF{csrf_4cc0unt_t4k30v3r_n0_s4m3s1t3}'
-  },
-  {
-    id: 'ssrf-internal',
-    title: 'SSRF — Intranet Reconnaissance & Cloud Metadata',
+    id: 'ssrf-metadata',
+    title: 'SSRF — Générateur PDF & Métadonnées Cloud',
     category: 'Web - Server-Side',
     categoryCode: 'WEB',
     author: '0xCyber',
@@ -102,57 +122,36 @@ Format du flag attendu : CTF{...}`,
     solvedPercent: 37,
     borderAccent: 'border-red-500/80',
     badgeColor: 'text-red-400 bg-red-500/10 border-red-500/30',
-    description: `Une fonctionnalité d'export PDF télécharge les ressources web soumises par les utilisateurs pour convertir des rapports HTML. Le serveur applicatif n'applique aucun filtrage sur les adresses IP privées (RFC 1918) ni sur les schémas d'URL (file://, http://).
+    description: `Une fonctionnalité d'export PDF télécharge les ressources web soumises par les utilisateurs pour convertir des rapports HTML. Le serveur applicatif n'applique aucun filtrage sur les adresses IP privées (RFC 1918) ni sur les schémas d'URL internes.
 
-Exploitez cette faille SSRF pour interroger le service de métadonnées interne du cluster (169.254.169.254) et l'API d'administration interne accessible sur le port interne 8001 non exposé publiquement.
+Exploitez cette faille SSRF pour interroger le service de métadonnées interne du cluster (169.254.169.254) et l'API d'administration interne non exposée publiquement.
 
 Format du flag attendu : CTF{...}`,
-    targetSubdomain: 'ssrf-pdf-chal',
+    targetSubdomain: 'ssrf-metadata-chal',
     targetUrl: 'https://b7e3f1a2.chal.ctf.upjv.local',
-    dockerImage: 'ctf/web-ssrf-pdf:2.0',
+    dockerImage: 'ctf/web-ssrf-metadata:1.0',
     flag: 'CTF{ssrf_cl0ud_m3t4d4t4_3xf1ltr4t10n}'
   },
   {
     id: 'jwt-bypass',
-    title: 'JWT Authentication Bypass — None Algorithm',
+    title: 'JWT Algorithm Confusion (RS256 → HS256)',
     category: 'Web - API & Auth',
     categoryCode: 'WEB',
     author: 'SecurityLab',
-    points: 35,
-    difficulty: 3,
-    solvedPercent: 52,
-    borderAccent: 'border-purple-500/80',
-    badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
-    description: `L'application de gestion de serveurs confie les habilitations d'accès à un jeton JWT placé dans le header Authorization.
-
-La bibliothèque de vérification cryptographique est mal configurée et accepte les en-têtes avec {"alg": "none"}. Retirez la signature du jeton, modifiez le payload avec {"role": "administrator", "is_admin": true} et présentez ce jeton falsifié à l'endpoint /admin/terminal pour débloquer le flag.
-
-Format du flag attendu : CTF{...}`,
-    targetSubdomain: 'jwt-auth-chal',
-    targetUrl: 'https://f2d9c1b8.chal.ctf.upjv.local',
-    dockerImage: 'ctf/web-jwt-bypass:1.1',
-    flag: 'CTF{jwt_n0n3_4lg_byp4ss_c0nfus10n}'
-  },
-  {
-    id: 'crypto-padding-oracle',
-    title: 'Crypto Web — CBC Padding Oracle Attack',
-    category: 'Web - Cryptographie',
-    categoryCode: 'WEB',
-    author: '0xDEADBEEF',
     points: 50,
     difficulty: 5,
     solvedPercent: 24,
-    borderAccent: 'border-red-500/80',
-    badgeColor: 'text-red-400 bg-red-500/10 border-red-500/30',
-    description: `Le cookie de session "auth_data" chiffre en AES-128 CBC un objet JSON sérialisé. En cas d'erreur de déchiffrement due à un padding PKCS#7 incorrect, l'application renvoie un code HTTP 500 explicite ("Padding Exception"), tandis qu'un padding valide renvoie 200 ou 401.
+    borderAccent: 'border-purple-500/80',
+    badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
+    description: `L'application confie les habilitations administratives à un jeton JWT signé asymétriquement (RS256), dont la clé publique est exposée sur /.well-known/jwks.json.
 
-Cette fuite d'information constitue un oracle de déchiffrement complet. Automatisez l'attaque par oracle de padding pour déchiffrer le cookie original, puis forgez un bloc chiffré octet par octet conférant les droits "superadmin: true".
+Le parseur JWT accepte une rétrogradation d'algorithme vers HS256 et utilise alors la clé publique RSA comme secret HMAC partagé. Forgez un jeton avec {"role": "administrator"} signé en HS256 à l'aide de la clé publique pour accéder à /admin/secret.
 
 Format du flag attendu : CTF{...}`,
-    targetSubdomain: 'padding-oracle-chal',
-    targetUrl: 'https://7a3b9c2e.chal.ctf.upjv.local',
-    dockerImage: 'ctf/web-padding-oracle:1.0',
-    flag: 'CTF{p4dd1ng_0r4cl3_c00k13_d3crypt_succ3ss}'
+    targetSubdomain: 'jwt-bypass-chal',
+    targetUrl: 'https://f2d9c1b8.chal.ctf.upjv.local',
+    dockerImage: 'ctf/web-jwt-bypass:1.0',
+    flag: 'CTF{jwt_rs256_t0_hs256_k3y_c0nfus10n}'
   }
 ]
 

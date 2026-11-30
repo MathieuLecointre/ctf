@@ -39,8 +39,7 @@ const categories = [
   'Web - Injection',
   'Web - Client-Side',
   'Web - API & Auth',
-  'Web - Server-Side',
-  'Web - Cryptographie'
+  'Web - Server-Side'
 ]
 
 // Docker Whitelist Regex: strictly requires starting with 'ctf/'

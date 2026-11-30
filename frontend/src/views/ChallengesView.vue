@@ -20,8 +20,7 @@ const categoriesList = [
   { label: 'Injection', value: 'Web - Injection' },
   { label: 'Client-Side', value: 'Web - Client-Side' },
   { label: 'API & Auth', value: 'Web - API & Auth' },
-  { label: 'Server-Side', value: 'Web - Server-Side' },
-  { label: 'Crypto Web', value: 'Web - Cryptographie' }
+  { label: 'Server-Side', value: 'Web - Server-Side' }
 ]
 
 const filteredChallenges = computed(() => {
@@ -121,7 +120,9 @@ const startInstance = async () => {
     const res = await challengeService.startInstance(chalId)
     console.info('[Docker / API] Instance déployée avec succès:', res)
 
-    createLocalInstance(chalId, res?.targetUrl || selectedChallenge.value.targetUrl)
+    const targetUrl = res?.targetUrl || res?.url_cible || res?.url || selectedChallenge.value.targetUrl
+    const expiresIn = typeof res?.expires_in === 'number' ? res.expires_in : INITIAL_DURATION_SECONDS
+    createLocalInstance(chalId, targetUrl, expiresIn)
   } catch (err) {
     // Handle 409 Conflict from backend
     if (err.isQuotaExceeded || err.status === 409) {
@@ -143,17 +144,17 @@ const startInstance = async () => {
     console.warn(`[Docker / Fallback] Backend indisponible (${err.message}). Déploiement en mode simulation locale.`)
 
     setTimeout(() => {
-      createLocalInstance(chalId, selectedChallenge.value.targetUrl)
+      createLocalInstance(chalId, selectedChallenge.value.targetUrl, INITIAL_DURATION_SECONDS)
     }, 3000)
   }
 }
 
-function createLocalInstance(chalId, url) {
+function createLocalInstance(chalId, url, initialSeconds = INITIAL_DURATION_SECONDS) {
   loadingChallengeIds.value.delete(chalId)
   quotaAlertMessage.value = ''
 
   const instanceObj = {
-    remainingSeconds: INITIAL_DURATION_SECONDS,
+    remainingSeconds: initialSeconds,
     targetUrl: url,
     timerInterval: null
   }
@@ -226,15 +227,17 @@ const extendInstance = async () => {
   }
 
   try {
-    await challengeService.extendInstance(chalId)
+    const res = await challengeService.extendInstance(chalId)
+    if (typeof res?.expires_in === 'number') {
+      instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, res.expires_in)
+    } else {
+      instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
+    }
   } catch (err) {
     // Fallback logic
     console.warn('[Docker / Extend Fallback] Prolongation en mode résilient.')
+    instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
   }
-
-  // Add 30 minutes (1800 seconds) capped at MAX_DURATION_SECONDS
-  const newSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
-  instance.remainingSeconds = newSeconds
 
   notifStore.addNotification({
     id: Date.now(),

@@ -46,7 +46,12 @@ export const challengeService = {
   async startInstance(challengeId) {
     try {
       const response = await api.post(`/challenges/${challengeId}/instance/start`)
-      return response.data
+      const data = response.data || {}
+      return {
+        ...data,
+        targetUrl: data.targetUrl || data.url_cible || data.url,
+        expires_in: data.expires_in ?? data.expiresIn
+      }
     } catch (err) {
       // 409 Conflict: Quota of 2 instances reached on the backend
       if (err.response && err.response.status === 409) {
@@ -69,7 +74,11 @@ export const challengeService = {
   async extendInstance(instanceId) {
     try {
       const response = await api.post(`/instances/${instanceId}/extend`)
-      return response.data
+      const data = response.data || {}
+      return {
+        ...data,
+        expires_in: data.expires_in ?? data.expiresIn
+      }
     } catch (err) {
       if (err.response && err.response.status === 409) {
         const quotaError = new Error(err.response.data?.detail || 'Durée maximale de prolongation atteinte.')

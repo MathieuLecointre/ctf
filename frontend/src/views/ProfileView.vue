@@ -22,11 +22,10 @@ const completionRate = computed(() => {
 // Dynamic category progress based on available vs solved challenges
 const categoriesProgress = computed(() => {
   const groups = [
-    { key: 'Web - Injection', label: 'Injections SQL & Backend', icon: 'terminal' },
-    { key: 'Web - Client-Side', label: 'Client-Side (XSS & CSRF)', icon: 'browser' },
-    { key: 'Web - API & Auth', label: 'API, IDOR & Jetons JWT', icon: 'key' },
-    { key: 'Web - Server-Side', label: 'Server-Side (SSRF & Metadata)', icon: 'server' },
-    { key: 'Web - Cryptographie', label: 'Crypto Web (Padding Oracle)', icon: 'lock' },
+    { key: 'Web - Injection', label: 'Injections (SQLi & Command Injection)', icon: 'terminal' },
+    { key: 'Web - Client-Side', label: 'Client-Side (XSS Stockée)', icon: 'browser' },
+    { key: 'Web - API & Auth', label: 'API, IDOR & Jetons JWT (RS256→HS256)', icon: 'key' },
+    { key: 'Web - Server-Side', label: 'Server-Side (LFI / Path Traversal & SSRF)', icon: 'server' },
   ]
 
   return groups.map((g) => {
