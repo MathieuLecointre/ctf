@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UPJV Feedback — Livre d'or & Signalements</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+    <style>
+        body {
+            background-color: #0b0f19;
+            color: #f1f5f9;
+            min-height: 100vh;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        }
+        .card-custom {
+            background-color: #161e2e;
+            border: 1px solid #283548;
+            border-radius: 12px;
+        }
+        .nav-tabs .nav-link {
+            color: #94a3b8;
+            border: none;
+            border-bottom: 2px solid transparent;
+        }
+        .nav-tabs .nav-link.active {
+            color: #38bdf8;
+            background: transparent;
+            border-bottom: 2px solid #38bdf8;
+        }
+        .log-box {
+            background-color: #020617;
+            font-family: monospace;
+            border-radius: 8px;
+            padding: 12px;
+            border: 1px solid #1e293b;
+            max-height: 400px;
+            overflow-y: auto;
+        }
+    </style>
+</head>
+<body class="py-4">
+    <div class="container" style="max-width: 900px;">
+        <!-- Header -->
+        <div class="d-flex justify-content-between align-items-center mb-4 pb-3 border-bottom border-secondary">
+            <div class="d-flex align-items-center gap-3">
+                <div class="p-2 bg-info bg-opacity-10 text-info rounded-3">
+                    <i class="bi bi-chat-heart-fill fs-3"></i>
+                </div>
+                <div>
+                    <h3 class="fw-bold mb-0 text-white">UPJV Campus Feedback</h3>
+                    <span class="text-secondary small">Espace d'échange public & Modération automatisée</span>
+                </div>
+            </div>
+            <span class="badge bg-secondary p-2">Session Étudiant</span>
+        </div>
+
+        <!-- Navigation Tabs -->
+        <ul class="nav nav-tabs mb-4" id="feedbackTab" role="tablist">
+            <li class="nav-item" role="presentation">
+                <button class="nav-link active fw-semibold" id="comments-tab" data-bs-toggle="tab" data-bs-target="#comments-pane" type="button" role="tab">
+                    <i class="bi bi-chat-left-quote me-2"></i>Livre d'or
+                </button>
+            </li>
+            <li class="nav-item" role="presentation">
+                <button class="nav-link fw-semibold text-warning" id="webhook-tab" data-bs-toggle="tab" data-bs-target="#webhook-pane" type="button" role="tab" onclick="loadWebhookLogs()">
+                    <i class="bi bi-reception-4 me-2"></i>Console d'Écoute (Webhook)
+                </button>
+            </li>
+        </ul>
+
+        <div class="tab-content" id="myTabContent">
+            <!-- TAB 1: LIVRE D'OR -->
+            <div class="tab-pane fade show active" id="comments-pane" role="tabpanel">
+                <!-- Formulaire nouveau commentaire -->
+                <div class="card card-custom p-4 mb-4">
+                    <h5 class="fw-bold text-light mb-3"><i class="bi bi-pencil-square me-2 text-info"></i>Publier un avis sur le campus</h5>
+                    <form id="commentForm">
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-5">
+                                <label class="form-label text-secondary small">Votre Pseudo / Prénom</label>
+                                <input type="text" id="authorInput" class="form-control bg-dark border-secondary text-light" placeholder="Ex: Lucas P." required>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label text-secondary small">Votre Message (HTML autorisé pour la mise en forme)</label>
+                                <textarea id="contentInput" rows="3" class="form-control bg-dark border-secondary text-light" placeholder="Partagez vos impressions..." required></textarea>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-info text-dark fw-bold">
+                            <i class="bi bi-send-fill me-2"></i>Envoyer le message
+                        </button>
+                    </form>
+                </div>
+
+                <!-- Liste des commentaires -->
+                <div class="d-flex justify-content-between align-items-center mb-3">
+                    <h5 class="text-white mb-0"><i class="bi bi-chat-dots me-2 text-primary"></i>Derniers avis publiés</h5>
+                    <button class="btn btn-sm btn-outline-secondary" onclick="loadComments()"><i class="bi bi-arrow-clockwise"></i> Actualiser</button>
+                </div>
+
+                <div id="commentsList" class="d-flex flex-column gap-3">
+                    <!-- Injection dynamique des avis -->
+                </div>
+            </div>
+
+            <!-- TAB 2: WEBHOOK CATCHER -->
+            <div class="tab-pane fade" id="webhook-pane" role="tabpanel">
+                <div class="card card-custom p-4">
+                    <div class="d-flex justify-content-between align-items-center mb-3">
+                        <div>
+                            <h5 class="fw-bold text-warning mb-1"><i class="bi bi-terminal me-2"></i>Journal d'écoute Webhook local</h5>
+                            <p class="text-secondary small mb-0">Endpoint accessible sur <code>/api/webhook</code> pour intercepter les requêtes HTTP et exfiltrations de cookies.</p>
+                        </div>
+                        <div class="d-flex gap-2">
+                            <button class="btn btn-sm btn-outline-warning" onclick="loadWebhookLogs()"><i class="bi bi-arrow-clockwise"></i> Actualiser</button>
+                            <button class="btn btn-sm btn-outline-danger" onclick="clearWebhookLogs()"><i class="bi bi-trash"></i> Vider</button>
+                        </div>
+                    </div>
+
+                    <div id="webhookLogs" class="log-box text-light">
+                        <em>Aucune requête reçue pour le moment sur /api/webhook.</em>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        async function loadComments() {
+            try {
+                const res = await fetch('/api/comments');
+                const comments = await res.json();
+                const list = document.getElementById('commentsList');
+                list.innerHTML = '';
+
+                comments.forEach(c => {
+                    const card = document.createElement('div');
+                    card.className = 'card card-custom p-3';
+                    
+                    // VULNERABILITÉ XSS INTENTIONNELLE : c.content inséré avec innerHTML non assaini
+                    card.innerHTML = `
+                        <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom border-dark">
+                            <div class="d-flex align-items-center gap-2">
+                                <i class="bi bi-person-circle text-info"></i>
+                                <span class="fw-bold text-light">${c.author}</span>
+                                <span class="text-secondary small">(${c.created_at})</span>
+                            </div>
+                            <button class="btn btn-sm btn-outline-danger" onclick="reportComment(${c.id})">
+                                <i class="bi bi-flag-fill me-1"></i>Signaler au modérateur
+                            </button>
+                        </div>
+                        <div class="comment-body text-light">${c.content}</div>
+                    `;
+                    list.appendChild(card);
+                });
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function reportComment(id) {
+            try {
+                const res = await fetch('/api/report', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: id })
+                });
+                const data = await res.json();
+                alert(data.message);
+            } catch (e) {
+                alert('Erreur lors du signalement.');
+            }
+        }
+
+        async function loadWebhookLogs() {
+            try {
+                const res = await fetch('/api/webhook/logs');
+                const logs = await res.json();
+                const container = document.getElementById('webhookLogs');
+                if (logs.length === 0) {
+                    container.innerHTML = '<em>Aucune requête reçue pour le moment sur /api/webhook.</em>';
+                    return;
+                }
+                container.innerHTML = logs.map(l => `
+                    <div class="mb-3 pb-2 border-bottom border-secondary">
+                        <div class="d-flex justify-content-between text-info small">
+                            <span>[${l.received_at}] ${l.method} ${l.ip}</span>
+                        </div>
+                        <div class="text-warning">Query: ${l.query_params}</div>
+                        <div class="text-light small">Headers: ${l.headers}</div>
+                    </div>
+                `).join('');
+            } catch (e) {
+                console.error(e);
+            }
+        }
+
+        async function clearWebhookLogs() {
+            await fetch('/api/webhook/clear', { method: 'POST' });
+            loadWebhookLogs();
+        }
+
+        document.getElementById('commentForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            const author = document.getElementById('authorInput').value;
+            const content = document.getElementById('contentInput').value;
+
+            const res = await fetch('/api/comments', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ author, content })
+            });
+            const data = await res.json();
+            alert(data.message);
+            document.getElementById('contentInput').value = '';
+            loadComments();
+        });
+
+        // Chargement initial
+        loadComments();
+    </script>
+</body>
+</html>
