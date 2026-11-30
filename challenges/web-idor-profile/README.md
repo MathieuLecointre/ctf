@@ -8,8 +8,8 @@ Application web autonome FastAPI servant de support de TP (BUT 3) pour la revue 
 # Construire l'image Docker
 docker build -t ctf/web-idor-profile:1.0 .
 
-# Lancer le conteneur localement (mode durci cap-drop=ALL, écoute interne sur le port 8080)
-docker run --rm --cap-drop=ALL -p 8001:8080 ctf/web-idor-profile:1.0
+# Lancer le conteneur localement avec injection dynamique du flag au runtime
+docker run --rm --cap-drop=ALL -e FLAG="CTF{test_hmac_dyn}" -p 8001:8080 ctf/web-idor-profile:1.0
 ```
 
 L'application est ensuite accessible sur `http://localhost:8001` (healthcheck sur `GET /health`).

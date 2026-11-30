@@ -1,9 +1,13 @@
+import os
 import secrets
 from typing import Dict, Optional
 
 from fastapi import Cookie, FastAPI, HTTPException, Response
 from fastapi.responses import HTMLResponse
 from pydantic import BaseModel
+
+# Lecture dynamique du flag HMAC injecté au runtime par l'orchestrateur
+FLAG = os.getenv("FLAG", "CTF{1d0r_br0k3n_0bj3ct_l3v3l_4uth_2026}")
 
 app = FastAPI(
     title="UPJV — Portail Dossiers Étudiants",
@@ -33,8 +37,8 @@ STUDENT_RECORDS: Dict[int, dict] = {
         "filiere": "Direction des Études — UPJV",
         "moyenne": 20.0,
         "notes_administratives": (
-            "Dossier réservé à la commission pédagogique. "
-            "Clé d'audit interne : CTF{1d0r_br0k3n_0bj3ct_l3v3l_4uth_2026}"
+            f"Dossier réservé à la commission pédagogique. "
+            f"Clé d'audit interne : {FLAG}"
         ),
     },
     1040: {
