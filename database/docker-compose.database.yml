@@ -1,0 +1,57 @@
+# =============================================================================
+#  CTF UPJV — Services de données (PostgreSQL + Redis)
+#  Extrait à fusionner dans le docker-compose principal de Hamza (VM1).
+#  Conforme à sa proposition : réseau interne net_core, aucun port publié,
+#  volume nommé pgdata, secrets dans .env (jamais dans Git).
+# =============================================================================
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: ctf_db
+    restart: unless-stopped
+    env_file: .env                       # POSTGRES_USER, POSTGRES_PASSWORD, POSTGRES_DB, CTF_APP_PASSWORD, CTF_READONLY_PASSWORD
+    environment:
+      TZ: Europe/Paris
+      PGTZ: Europe/Paris
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./init:/docker-entrypoint-initdb.d:ro   # joués UNIQUEMENT si pgdata est vide (chemin relatif à ce fichier ; à la racine du repo : ./database/init)
+    networks:
+      - net_core
+    # aucun "ports:" -> PostgreSQL n'est pas joignable depuis l'extérieur
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          memory: 512M
+
+  redis:
+    image: redis:7-alpine
+    container_name: ctf_redis
+    restart: unless-stopped
+    # Pas de persistance : Redis ne contient que des données temporaires (D13)
+    command: >
+      redis-server --save "" --appendonly no
+      --requirepass ${REDIS_PASSWORD}
+      --maxmemory 128mb --maxmemory-policy allkeys-lru
+    networks:
+      - net_core
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  pgdata:
+
+networks:
+  net_core:
+    internal: true
+# NB Grafana : pour lire les vues avec le rôle ctf_readonly, le conteneur Grafana
+# doit être attaché à net_core (ou à un réseau partagé avec db).
+# Datasource Grafana : hôte db:5432, base ctf, utilisateur ctf_readonly.

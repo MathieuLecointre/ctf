@@ -1,0 +1,82 @@
+-- =============================================================================
+--  CTF UPJV — Tests des règles métier (v1.3)
+--  Chaque test essaie volontairement de tricher : les lignes ERROR sont ATTENDUES.
+--  Lancer sur une base fraîchement initialisée (après le seed).
+-- =============================================================================
+\set ON_ERROR_STOP 0
+\set VERBOSITY terse
+SET ROLE ctf_app;
+
+\echo '--- T1 double flag valide (attendu : erreur uq_soumission_valide)'
+INSERT INTO soumission(id_utilisateur,id_challenge,est_valide) SELECT s.id_utilisateur,s.id_challenge,true FROM soumission s WHERE est_valide LIMIT 1;
+
+\echo '--- T2 deuxieme instance active sur le MEME defi (CyberNinja en a 1) (attendu : erreur uq_instance_active_par_defi => 409)'
+INSERT INTO instance(id_utilisateur,id_challenge,date_expiration)
+SELECT u.id_utilisateur, c.id_challenge, now()+interval '1 hour' FROM utilisateur u, challenge c
+WHERE u.pseudo='CyberNinja' AND c.titre LIKE 'Path Traversal%';
+
+\echo '--- T3 troisieme instance active (darkhack3r en a deja 2) (attendu : erreur Quota atteint => 409)'
+INSERT INTO instance(id_utilisateur,id_challenge,date_expiration)
+SELECT u.id_utilisateur, c.id_challenge, now()+interval '1 hour' FROM utilisateur u, challenge c
+WHERE u.pseudo='darkhack3r' AND c.titre LIKE 'IDOR%';
+
+\echo '--- T4 lancement d instance par un joueur banni (attendu : erreur banni : lancement refuse)'
+INSERT INTO instance(id_utilisateur,id_challenge,date_expiration)
+SELECT u.id_utilisateur, c.id_challenge, now()+interval '1 hour' FROM utilisateur u, challenge c
+WHERE u.pseudo='h4x0r_bot' AND c.titre LIKE 'IDOR%';
+
+\echo '--- T5 instance prolongee au-dela de 3 h (attendu : erreur ck_instance_duree_max)'
+UPDATE instance SET date_expiration = date_lancement + interval '4 hours'
+WHERE id_utilisateur=(SELECT id_utilisateur FROM utilisateur WHERE pseudo='CyberNinja') AND statut='en_ligne';
+
+\echo '--- T6 soumission d un joueur banni (attendu : erreur banni : soumission refusee)'
+INSERT INTO soumission(id_utilisateur,id_challenge,flag_soumis,est_valide)
+SELECT id_utilisateur,(SELECT min(id_challenge) FROM challenge WHERE est_actif),'CTF{x}',false FROM utilisateur WHERE pseudo='h4x0r_bot';
+
+\echo '--- T7 soumission sur defi desactive (attendu : erreur defi desactive)'
+INSERT INTO soumission(id_utilisateur,id_challenge,flag_soumis,est_valide)
+SELECT (SELECT id_utilisateur FROM utilisateur WHERE pseudo='newbie_ctf'), id_challenge,'CTF{x}',false FROM challenge WHERE NOT est_actif LIMIT 1;
+
+\echo '--- T8 flag valide envoye en clair (attendu : OK, flag efface, 50 points, badge Premier pas)'
+INSERT INTO soumission(id_utilisateur,id_challenge,flag_soumis,est_valide)
+SELECT id_utilisateur,(SELECT id_challenge FROM challenge WHERE titre='Encodage ASCII'),'CTF{4sc11_1s_n0t_crypt0}',true
+FROM utilisateur WHERE pseudo='newbie_ctf' RETURNING flag_soumis, points_attribues;
+SELECT b.nom_badge FROM obtention_badge o JOIN badge b USING(id_badge) JOIN utilisateur u USING(id_utilisateur) WHERE u.pseudo='newbie_ctf';
+
+\echo '--- T9 modification d une soumission (attendu : erreur journal immuable)'
+UPDATE soumission SET est_valide=true WHERE id_soumission=1;
+
+\echo '--- T10 suppression d une soumission par l appli (attendu : permission denied)'
+DELETE FROM soumission WHERE id_soumission=1;
+
+\echo '--- T11 ajustement de score par un non-admin (attendu : erreur n est pas administrateur)'
+INSERT INTO ajustement_score(id_utilisateur,id_admin,delta_points,motif)
+SELECT u.id_utilisateur,u.id_utilisateur,1000,'auto-triche' FROM utilisateur u WHERE pseudo='newbie_ctf';
+
+\echo '--- T12 defi statique sans hash de flag (attendu : erreur ck_challenge_flag_requis)'
+INSERT INTO challenge(titre,description,id_categorie,difficulte,points,image_docker) VALUES ('X','x',1,1,10,'x');
+
+\echo '--- T13 email deja pris avec une casse differente (attendu : erreur uq_utilisateur_email)'
+INSERT INTO utilisateur(pseudo,email,mot_de_passe_hash) VALUES ('nouveau','DARKHACK3R@ctf-upjv.test','x');
+
+\echo '--- T14 deux instances actives sur le meme port de VM2 (attendu : erreur uq_instance_port_actif)'
+INSERT INTO instance(id_utilisateur,id_challenge,port,date_expiration)
+SELECT u.id_utilisateur, c.id_challenge, 31001, now()+interval '1 hour' FROM utilisateur u, challenge c
+WHERE u.pseudo='newbie_ctf' AND c.titre LIKE 'IDOR%';
+
+\echo '--- T15 expiration des instances (attendu : 1 ligne, l instance de XOR_Queen)'
+SELECT * FROM fn_expirer_instances();
+
+\echo '--- T16 Grafana lit une vue (OK : 26) puis la table utilisateur (attendu : permission denied)'
+RESET ROLE; SET ROLE ctf_readonly;
+SELECT count(*) AS nb_lignes_scoreboard FROM v_scoreboard;
+SELECT mot_de_passe_hash FROM utilisateur LIMIT 1;
+RESET ROLE;
+
+\echo '--- T17 hash bcrypt compatible avec le backend (attendu : t)'
+SELECT mot_de_passe_hash = crypt('Password123!', mot_de_passe_hash) AS mdp_ok, left(mot_de_passe_hash,7) AS prefixe
+FROM utilisateur WHERE pseudo='darkhack3r';
+
+\echo '--- T18 verification d un vrai flag par hash, comme le fera le backend (attendu : t)'
+SELECT flag_hash = encode(sha256(convert_to('CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}','UTF8')),'hex') AS flag_ok
+FROM challenge WHERE titre LIKE 'Path Traversal%';
