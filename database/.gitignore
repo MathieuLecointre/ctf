@@ -1,0 +1,2 @@
+# Secrets : ne jamais commiter le vrai .env (seul .env.example est versionne)
+.env
