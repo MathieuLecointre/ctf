@@ -1,5 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional, Union
+import hashlib
+import hmac
 import re
 from jose import JWTError, jwt
 from passlib.context import CryptContext
@@ -77,3 +79,37 @@ def is_valid_flag_format(flag: str) -> bool:
     if not flag:
         return False
     return bool(re.match(settings.FLAG_REGEX, flag.strip()))
+
+
+def generate_dynamic_flag(id_utilisateur: int, id_challenge: int) -> str:
+    """
+    Génère le flag dynamique HMAC-SHA256 unique par joueur et par défi (web).
+    Format : CTF{<32 hex characters>}
+    Conforme au contrat AGEA/RES (database/README.md).
+    """
+    key = settings.FLAG_SECRET.encode("utf-8")
+    msg = f"{id_utilisateur}:{id_challenge}".encode("utf-8")
+    digest = hmac.new(key, msg, hashlib.sha256).hexdigest()[:32]
+    return f"CTF{{{digest}}}"
+
+
+def verify_flag(
+    submitted_flag: str,
+    type_flag: str,
+    flag_hash: Optional[str],
+    id_utilisateur: int,
+    id_challenge: int
+) -> bool:
+    """
+    Vérifie la validité d'un flag soumis (timing-safe) :
+    - 'dynamique' : recalcule le HMAC et compare avec hmac.compare_digest.
+    - 'statique' : compare hashlib.sha256(flag).hexdigest() avec challenge.flag_hash.
+    """
+    clean_flag = submitted_flag.strip()
+    if type_flag == "dynamique":
+        expected = generate_dynamic_flag(id_utilisateur, id_challenge)
+        return hmac.compare_digest(clean_flag, expected)
+    elif type_flag == "statique" and flag_hash:
+        submitted_hash = hashlib.sha256(clean_flag.encode("utf-8")).hexdigest()
+        return hmac.compare_digest(submitted_hash.lower(), flag_hash.lower().strip())
+    return False

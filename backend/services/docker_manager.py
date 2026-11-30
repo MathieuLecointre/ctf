@@ -75,28 +75,42 @@ class DockerManager:
         id_utilisateur: int,
         id_challenge: int,
         image_docker: str,
-        id_instance_temp: int = 0
+        id_instance_temp: int = 0,
+        flag: Optional[str] = None,
+        ttl_minutes: int = 60,
+        port_interne: int = 8080
     ) -> Dict[str, Any]:
         """
         Demarre un conteneur isole pour un joueur.
-        Retourne un dictionnaire contenant container_id, url_cible, et metadonnees.
+        Injecte la variable d'environnement FLAG (dynamique) et le timeout ttl_minutes.
+        Retourne un dictionnaire contenant container_id, url_cible, port, et statut.
         """
         if self.mode == "remote":
-            return await self._start_remote_instance(id_utilisateur, id_challenge, image_docker)
+            return await self._start_remote_instance(
+                id_utilisateur, id_challenge, image_docker, flag, ttl_minutes, port_interne
+            )
         else:
-            return await self._start_local_instance(id_utilisateur, id_challenge, image_docker, id_instance_temp)
+            return await self._start_local_instance(
+                id_utilisateur, id_challenge, image_docker, id_instance_temp, flag, ttl_minutes, port_interne
+            )
 
     async def _start_remote_instance(
         self,
         id_utilisateur: int,
         id_challenge: int,
-        image_docker: str
+        image_docker: str,
+        flag: Optional[str] = None,
+        ttl_minutes: int = 60,
+        port_interne: int = 8080
     ) -> Dict[str, Any]:
         """Envoie l'ordre d'instanciation a la VM 2 via mTLS."""
         payload = {
             "id_utilisateur": id_utilisateur,
             "id_challenge": id_challenge,
             "image_docker": image_docker,
+            "flag": flag,
+            "ttl_minutes": ttl_minutes,
+            "port_interne": port_interne,
         }
         try:
             async with self._get_mtls_client() as client:
@@ -115,7 +129,10 @@ class DockerManager:
         id_utilisateur: int,
         id_challenge: int,
         image_docker: str,
-        id_instance: int
+        id_instance: int,
+        flag: Optional[str] = None,
+        ttl_minutes: int = 60,
+        port_interne: int = 8080
     ) -> Dict[str, Any]:
         """Cree le conteneur localement via docker-py (mode developpement)."""
         loop = asyncio.get_running_loop()
@@ -148,10 +165,14 @@ class DockerManager:
                 "traefik.enable": "true",
                 f"traefik.http.routers.{container_name}.rule": f"Host(`{host_rule}`)",
                 f"traefik.http.routers.{container_name}.entrypoints": "web",
-                f"traefik.http.services.{container_name}.loadbalancer.server.port": "80",
+                f"traefik.http.services.{container_name}.loadbalancer.server.port": str(port_interne),
                 "ctf.player_id": str(id_utilisateur),
                 "ctf.challenge_id": str(id_challenge),
             }
+
+            env_vars = {}
+            if flag:
+                env_vars["FLAG"] = flag
 
             # 4. Lancement avec limitations de ressources et isolation
             container = client.containers.run(
@@ -160,6 +181,7 @@ class DockerManager:
                 detach=True,
                 network=network_name,
                 labels=labels,
+                environment=env_vars,
                 mem_limit=settings.INSTANCE_MEM_LIMIT,
                 nano_cpus=int(float(settings.INSTANCE_CPU_LIMIT) * 1e9),
                 cap_drop=["ALL"],
@@ -168,10 +190,12 @@ class DockerManager:
             )
 
             url_cible = f"http://{host_rule}"
+            computed_port = 31000 + (id_instance % 900 if id_instance else (id_utilisateur * 10 + id_challenge) % 900)
             return {
                 "container_id": container.id,
                 "url_cible": url_cible,
-                "status": "running"
+                "port": computed_port,
+                "status": "en_ligne"
             }
 
         try:

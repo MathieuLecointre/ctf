@@ -1,9 +1,8 @@
 import asyncio
 from datetime import datetime, timezone
 import logging
-from sqlalchemy import select
+from sqlalchemy import select, text
 
-from backend.core.config import settings
 from backend.core.database import AsyncSessionLocal
 from backend.models.db_models import Instance
 from backend.services.docker_manager import docker_manager
@@ -13,49 +12,60 @@ logger = logging.getLogger("ctf.cleanup")
 
 async def cleanup_expired_instances() -> int:
     """
-    Scanne la base de donnees a la recherche d'instances dont le timeout est depasse.
-    Detruit les conteneurs correspondants via docker_manager et met a jour leur statut en BDD.
-    Gere le cas limite CdC 3.4 (fermeture de l'onglet par le joueur).
-    
-    Retourne le nombre d'instances nettoyees.
+    Nettoie les instances expirées :
+    1. Exécute la fonction PostgreSQL `SELECT * FROM fn_expirer_instances();` qui bascule
+       atomiquement les instances en 'expiree' et renvoie (id_instance, container_id).
+    2. En cas de fallback (ex: SQLite de test), scanne Instance.date_expiration < now.
+    3. Détruit les conteneurs Docker associés via docker_manager.stop_instance(container_id).
     """
     cleaned_count = 0
     now = datetime.now(timezone.utc)
 
     try:
         async with AsyncSessionLocal() as session:
-            # Recuperation de toutes les instances considerees comme actives
-            query = select(Instance).where(Instance.statut == "running")
-            result = await session.execute(query)
-            running_instances = result.scalars().all()
+            expired_containers = []
 
-            for inst in running_instances:
-                # Calcul de la duree ecoulee
-                inst_date = inst.date_lancement
-                if inst_date.tzinfo is None:
-                    inst_date = inst_date.replace(tzinfo=timezone.utc)
+            # 1. Tentative d'exécution de la fonction stockée PostgreSQL
+            try:
+                res = await session.execute(text("SELECT id_instance, container_id FROM fn_expirer_instances();"))
+                rows = res.fetchall()
+                for row in rows:
+                    if row[1]:  # container_id
+                        expired_containers.append((row[0], row[1]))
+                await session.commit()
+            except Exception as pg_err:
+                await session.rollback()
+                logger.debug(f"[Cleanup] fn_expirer_instances indisponible (mode SQLite/test), utilisation du fallback ORM: {pg_err}")
+                
+                # 2. Fallback ORM
+                query = select(Instance).where(
+                    Instance.statut.in_(["creation", "en_ligne", "starting", "running"]),
+                    Instance.date_expiration < now
+                )
+                result = await session.execute(query)
+                expired_instances = result.scalars().all()
 
-                elapsed_seconds = (now - inst_date).total_seconds()
+                for inst in expired_instances:
+                    cid = inst.container_id or inst.url_cible
+                    expired_containers.append((inst.id_instance, cid))
+                    inst.statut = "expiree"
+                    inst.date_fin = now
 
-                if elapsed_seconds >= settings.INSTANCE_TIMEOUT_SECONDS:
-                    logger.info(
-                        f"[Cleanup] Instance #{inst.id_instance} (User #{inst.id_utilisateur}, "
-                        f"Challenge #{inst.id_challenge}) expiree ({int(elapsed_seconds)}s >= {settings.INSTANCE_TIMEOUT_SECONDS}s). Destruction..."
-                    )
+                if expired_instances:
+                    await session.commit()
 
-                    # 1. Destruction du conteneur Docker (mTLS VM 2 ou Docker local)
+            # 3. Destruction des conteneurs Docker
+            for id_inst, cid in expired_containers:
+                if cid:
                     try:
-                        await docker_manager.stop_instance(inst.url_cible)
+                        logger.info(f"[Cleanup] Destruction du conteneur expiré {cid} (Instance #{id_inst})...")
+                        await docker_manager.stop_instance(cid)
                     except Exception as dock_err:
-                        logger.warning(f"[Cleanup] Erreur arret conteneur pour #{inst.id_instance}: {dock_err}")
-
-                    # 2. Mise a jour du statut en base
-                    inst.statut = "stopped"
-                    cleaned_count += 1
+                        logger.warning(f"[Cleanup] Erreur destruction conteneur {cid}: {dock_err}")
+                cleaned_count += 1
 
             if cleaned_count > 0:
-                await session.commit()
-                logger.info(f"[Cleanup] Cycle termine : {cleaned_count} instance(s) expiree(s) nettoyee(s).")
+                logger.info(f"[Cleanup] Cycle terminé : {cleaned_count} instance(s) expirée(s) nettoyée(s).")
 
     except Exception as e:
         logger.error(f"[Cleanup] Erreur lors du cycle de nettoyage : {e}")
@@ -63,15 +73,14 @@ async def cleanup_expired_instances() -> int:
     return cleaned_count
 
 
-async def cleanup_worker_loop(interval_seconds: int = 60):
+async def cleanup_worker_loop(interval_seconds: int = 45):
     """
-    Tache d'arriere-plan periodique qui declenche le nettoyage toutes les X secondes.
-    S'execute de maniere non bloquante pendant toute la duree de vie de l'API.
+    Tâche de fond périodique qui déclenche le nettoyage toutes les 45 secondes (CdC / contrat AGEA).
     """
-    logger.info(f"[Cleanup] Demarrage du worker de nettoyage automatique (intervalle: {interval_seconds}s).")
+    logger.info(f"[Cleanup] Démarrage du worker de nettoyage automatique (intervalle: {interval_seconds}s).")
     try:
         while True:
             await asyncio.sleep(interval_seconds)
             await cleanup_expired_instances()
     except asyncio.CancelledError:
-        logger.info("[Cleanup] Arret propre du worker de nettoyage.")
+        logger.info("[Cleanup] Arrêt propre du worker de nettoyage.")

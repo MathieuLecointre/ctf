@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     JWT_SECRET_KEY: str = "secret-key-change-in-production-ctf-platform-but5"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
+    FLAG_SECRET: str = "ctf-upjv-secret-key-for-dynamic-hmac-flags-2026"
 
     # Base de donnees PostgreSQL (fournie par AGEA)
     DATABASE_URL: str = "postgresql+asyncpg://user:pass@localhost:5432/ctf"
