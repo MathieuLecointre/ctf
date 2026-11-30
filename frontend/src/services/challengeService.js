@@ -2,6 +2,83 @@ import api from './api'
 import { mockChallenges } from '../data/mockChallenges'
 
 /**
+ * UI metadata for PostgreSQL v1.4 instance statuses
+ */
+export const INSTANCE_STATUS_META = {
+  creation: {
+    label: 'Démarrage…',
+    badgeClass: 'text-amber-400 bg-amber-500/10 border-amber-500/40',
+    dotClass: 'bg-amber-400 animate-ping'
+  },
+  en_ligne: {
+    label: 'En ligne',
+    badgeClass: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/40',
+    dotClass: 'bg-emerald-400 animate-pulse'
+  },
+  arretee: {
+    label: 'Arrêtée',
+    badgeClass: 'text-slate-400 bg-slate-500/10 border-slate-500/40',
+    dotClass: 'bg-slate-400'
+  },
+  expiree: {
+    label: 'Expirée',
+    badgeClass: 'text-slate-400 bg-slate-500/10 border-slate-500/40',
+    dotClass: 'bg-slate-400'
+  },
+  erreur: {
+    label: 'Erreur',
+    badgeClass: 'text-[#ff3e3e] bg-[#ff3e3e]/10 border-[#ff3e3e]/40',
+    dotClass: 'bg-[#ff3e3e]'
+  }
+}
+
+/**
+ * Map PostgreSQL v1.4 statuses (creation, en_ligne, arretee, expiree, erreur)
+ * while staying compatible with English mock statuses
+ */
+export function normalizeInstanceStatus(rawStatus) {
+  if (!rawStatus) return 'arretee'
+  const s = String(rawStatus).toLowerCase()
+  if (['creation', 'loading', 'starting', 'pending'].includes(s)) return 'creation'
+  if (['en_ligne', 'running', 'online', 'active'].includes(s)) return 'en_ligne'
+  if (['arretee', 'stopped', 'idle'].includes(s)) return 'arretee'
+  if (['expiree', 'expired'].includes(s)) return 'expiree'
+  if (['erreur', 'error', 'failed'].includes(s)) return 'erreur'
+  return 'arretee'
+}
+
+/**
+ * Compute remaining seconds from date_expiration / expires_at or expires_in
+ */
+export function computeRemainingSeconds(data, fallbackSeconds = 3600) {
+  if (!data) return fallbackSeconds
+  const rawExpiry = data.date_expiration || data.expires_at
+  if (rawExpiry) {
+    const expiryMs = new Date(rawExpiry).getTime()
+    if (!Number.isNaN(expiryMs)) {
+      return Math.max(0, Math.floor((expiryMs - Date.now()) / 1000))
+    }
+  }
+  if (typeof data.expires_in === 'number') return Math.max(0, data.expires_in)
+  if (typeof data.expiresIn === 'number') return Math.max(0, data.expiresIn)
+  return fallbackSeconds
+}
+
+/**
+ * Normalize challenge payload from backend API or mock data
+ */
+function normalizeChallenge(chal) {
+  if (!chal) return chal
+  return {
+    ...chal,
+    type_acces: chal.type_acces || chal.accessType || 'web',
+    fichier_url: chal.fichier_url ?? chal.fileUrl ?? null,
+    isActive: chal.isActive ?? chal.is_active ?? true,
+    timeoutMinutes: chal.timeoutMinutes ?? chal.timeout_minutes ?? 60
+  }
+}
+
+/**
  * Challenge Service - V1 Web HTTPS Specifications & Admin Back-office
  * Handles challenge discovery, Docker instance lifecycle (start, stop, extend),
  * flag validation, and Admin CRUD operations with resilient offline fallback.
@@ -9,48 +86,52 @@ import { mockChallenges } from '../data/mockChallenges'
 export const challengeService = {
   /**
    * Fetch all CTF challenges from backend (with offline fallback)
-   * @returns {Promise<Array>} List of challenges
+   * @returns {Promise<Array>} List of normalized challenges
    */
   async getChallenges() {
     try {
       const response = await api.get('/challenges')
-      return response.data
+      return Array.isArray(response.data) ? response.data.map(normalizeChallenge) : []
     } catch (err) {
-      console.warn('[Challenge Service / Fallback] Backend indisponible. Chargement des défis Web HTTPS mockés.')
-      return mockChallenges
+      console.warn('[Challenge Service / Fallback] Backend indisponible. Chargement des défis mockés.')
+      return mockChallenges.map(normalizeChallenge)
     }
   },
 
   /**
    * Fetch specific challenge details
    * @param {string|number} challengeId
-   * @returns {Promise<Object>} Challenge detailed object
+   * @returns {Promise<Object>} Normalized challenge detailed object
    */
   async getChallenge(challengeId) {
     try {
       const response = await api.get(`/challenges/${challengeId}`)
-      return response.data
+      return normalizeChallenge(response.data)
     } catch (err) {
       const chal = mockChallenges.find((c) => c.id === challengeId)
-      if (chal) return chal
+      if (chal) return normalizeChallenge(chal)
       throw err
     }
   },
 
   /**
    * Start a dedicated Docker container instance for a given challenge
+   * Endpoint: POST /instances
    * Propagates 409 Conflict errors explicitly (max 2 active instances quota)
    * @param {string|number} challengeId
-   * @returns {Promise<Object>} Instance connection info (host, targetUrl, expires_in)
+   * @returns {Promise<Object>} Instance connection info (id, status, targetUrl, date_expiration, expires_in)
    */
   async startInstance(challengeId) {
     try {
-      const response = await api.post(`/challenges/${challengeId}/instance/start`)
+      const response = await api.post('/instances', { challenge_id: challengeId })
       const data = response.data || {}
       return {
         ...data,
+        id: data.id || data.instance_id || challengeId,
+        status: normalizeInstanceStatus(data.status || data.statut || 'en_ligne'),
         targetUrl: data.targetUrl || data.url_cible || data.url,
-        expires_in: data.expires_in ?? data.expiresIn
+        date_expiration: data.date_expiration || data.expires_at || null,
+        expires_in: computeRemainingSeconds(data)
       }
     } catch (err) {
       // 409 Conflict: Quota of 2 instances reached on the backend
@@ -58,6 +139,7 @@ export const challengeService = {
         console.warn('[Challenge Service] Quota d\'instances atteint (HTTP 409 Conflict).')
         const quotaError = new Error(err.response.data?.detail || 'Limite atteinte : 2 instances actives maximum par joueur.')
         quotaError.status = 409
+        quotaError.isConflict = true
         quotaError.isQuotaExceeded = true
         throw quotaError
       }
@@ -68,6 +150,7 @@ export const challengeService = {
   /**
    * Extend the running duration of an active Docker instance (+30 min)
    * Target endpoint: POST /instances/${instanceId}/extend
+   * Propagates 409 Conflict errors explicitly (3h ceiling reached)
    * @param {string|number} instanceId
    * @returns {Promise<Object>} Updated instance metadata
    */
@@ -77,12 +160,18 @@ export const challengeService = {
       const data = response.data || {}
       return {
         ...data,
-        expires_in: data.expires_in ?? data.expiresIn
+        status: normalizeInstanceStatus(data.status || data.statut || 'en_ligne'),
+        date_expiration: data.date_expiration || data.expires_at || null,
+        expires_in: computeRemainingSeconds(data)
       }
     } catch (err) {
       if (err.response && err.response.status === 409) {
-        const quotaError = new Error(err.response.data?.detail || 'Durée maximale de prolongation atteinte.')
+        console.warn('[Challenge Service] Plafond de prolongation atteint (HTTP 409 Conflict).')
+        const quotaError = new Error(
+          err.response.data?.detail || 'Plafond de 3 heures atteint : impossible de prolonger davantage cette instance.'
+        )
         quotaError.status = 409
+        quotaError.isConflict = true
         throw quotaError
       }
       throw err
@@ -91,11 +180,11 @@ export const challengeService = {
 
   /**
    * Stop an active Docker container instance
-   * @param {string|number} challengeId
+   * @param {string|number} instanceId
    * @returns {Promise<Object>} Status message
    */
-  async stopInstance(challengeId) {
-    const response = await api.post(`/challenges/${challengeId}/instance/stop`)
+  async stopInstance(instanceId) {
+    const response = await api.post(`/instances/${instanceId}/stop`)
     return response.data
   },
 

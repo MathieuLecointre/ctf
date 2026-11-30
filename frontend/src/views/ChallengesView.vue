@@ -1,15 +1,21 @@
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
-import challengeService from '../services/challengeService'
+import challengeService, {
+  INSTANCE_STATUS_META,
+  normalizeInstanceStatus,
+  computeRemainingSeconds
+} from '../services/challengeService'
 import { sharedChallenges, OFFICIAL_CATEGORIES } from '../data/mockChallenges'
 import { useNotificationStore } from '../stores/notificationStore'
 
 const notifStore = useNotificationStore()
 
 // ==========================================
-// 1. DATA: ACTIVE CHALLENGES CATALOG (100% Web HTTPS V1)
+// 1. DATA: ACTIVE CHALLENGES CATALOG (V1: web & fichier only, vpn excluded)
 // ==========================================
-const challenges = computed(() => sharedChallenges.value.filter((c) => c.isActive !== false))
+const challenges = computed(() =>
+  sharedChallenges.value.filter((c) => c.isActive !== false && c.type_acces !== 'vpn')
+)
 const selectedChallenge = ref(challenges.value[0])
 const selectedCategoryFilter = ref('ALL')
 const flagInput = ref('')
@@ -36,9 +42,10 @@ const selectChallenge = (chal) => {
 // ==========================================
 // 2. DOCKER INSTANCES MANAGEMENT & QUOTA (MAX 2)
 // ==========================================
-// Map: challengeId -> { remainingSeconds, timerInterval, targetUrl, isExtending }
+// Map: challengeId -> { id, status, remainingSeconds, timerInterval, targetUrl }
 const runningInstances = ref(new Map())
 const loadingChallengeIds = ref(new Set())
+const lastStatusByChallenge = ref(new Map()) // Tracks 'arretee' | 'expiree' | 'erreur'
 const quotaAlertMessage = ref('')
 
 const MAX_DURATION_SECONDS = 10800 // 3 hours ceiling (10800s)
@@ -46,18 +53,23 @@ const INITIAL_DURATION_SECONDS = 3600 // 60 minutes default fallback
 
 const getFallbackDurationSeconds = (chal) => ((chal?.timeoutMinutes || 60) * 60)
 
-// Check current challenge instance status
-const isCurrentRunning = computed(() => {
-  return runningInstances.value.has(selectedChallenge.value.id)
-})
-
-const isCurrentLoading = computed(() => {
-  return loadingChallengeIds.value.has(selectedChallenge.value.id)
-})
-
+// Check current challenge instance status (PostgreSQL v1.4 enum)
 const currentInstanceData = computed(() => {
   return runningInstances.value.get(selectedChallenge.value.id) || null
 })
+
+const currentInstanceStatus = computed(() => {
+  if (loadingChallengeIds.value.has(selectedChallenge.value.id)) return 'creation'
+  if (currentInstanceData.value) return normalizeInstanceStatus(currentInstanceData.value.status || 'en_ligne')
+  return lastStatusByChallenge.value.get(selectedChallenge.value.id) || 'arretee'
+})
+
+const currentStatusMeta = computed(() => {
+  return INSTANCE_STATUS_META[currentInstanceStatus.value] || INSTANCE_STATUS_META.arretee
+})
+
+const isCurrentRunning = computed(() => currentInstanceStatus.value === 'en_ligne')
+const isCurrentLoading = computed(() => currentInstanceStatus.value === 'creation')
 
 // Dynamic formatted countdown (HH:MM:SS)
 const formattedCountdown = computed(() => {
@@ -115,16 +127,25 @@ const startInstance = async () => {
   loadingChallengeIds.value.add(chalId)
 
   try {
-    // Attempt real backend FastAPI call
+    // Attempt real backend FastAPI call (POST /instances)
     const res = await challengeService.startInstance(chalId)
     console.info('[Docker / API] Instance déployée avec succès:', res)
 
     const targetUrl = res?.targetUrl || res?.url_cible || res?.url || selectedChallenge.value.targetUrl
-    const expiresIn = typeof res?.expires_in === 'number' ? res.expires_in : INITIAL_DURATION_SECONDS
-    createLocalInstance(chalId, targetUrl, expiresIn)
+    const expiresIn = computeRemainingSeconds(res, getFallbackDurationSeconds(selectedChallenge.value))
+    const status = normalizeInstanceStatus(res?.status || 'en_ligne')
+
+    if (status === 'erreur') {
+      lastStatusByChallenge.value.set(chalId, 'erreur')
+      loadingChallengeIds.value.delete(chalId)
+      quotaAlertMessage.value = 'Erreur lors du déploiement du conteneur sur la VM 2.'
+      return
+    }
+
+    createLocalInstance(chalId, targetUrl, expiresIn, res?.id || chalId, status)
   } catch (err) {
-    // Handle 409 Conflict from backend
-    if (err.isQuotaExceeded || err.status === 409) {
+    // 409 Conflict: Do NOT fall back to mock — display backend error explicitly
+    if (err.isQuotaExceeded || err.isConflict || err.status === 409) {
       const quotaMsg = err.message || 'Limite atteinte : 2 instances actives maximum par joueur.'
       quotaAlertMessage.value = quotaMsg
 
@@ -144,16 +165,25 @@ const startInstance = async () => {
 
     const fallbackDuration = getFallbackDurationSeconds(selectedChallenge.value)
     setTimeout(() => {
-      createLocalInstance(chalId, selectedChallenge.value.targetUrl, fallbackDuration)
+      createLocalInstance(chalId, selectedChallenge.value.targetUrl, fallbackDuration, chalId, 'en_ligne')
     }, 3000)
   }
 }
 
-function createLocalInstance(chalId, url, initialSeconds = INITIAL_DURATION_SECONDS) {
+function createLocalInstance(
+  chalId,
+  url,
+  initialSeconds = INITIAL_DURATION_SECONDS,
+  instanceId = chalId,
+  status = 'en_ligne'
+) {
   loadingChallengeIds.value.delete(chalId)
+  lastStatusByChallenge.value.delete(chalId)
   quotaAlertMessage.value = ''
 
   const instanceObj = {
+    id: instanceId,
+    status: normalizeInstanceStatus(status),
     remainingSeconds: initialSeconds,
     targetUrl: url,
     timerInterval: null
@@ -164,8 +194,8 @@ function createLocalInstance(chalId, url, initialSeconds = INITIAL_DURATION_SECO
     if (instanceObj.remainingSeconds > 0) {
       instanceObj.remainingSeconds--
     } else {
-      // Countdown expired: automatically teardown instance
-      stopInstance(chalId)
+      // Countdown expired: automatically teardown instance and mark as 'expiree'
+      stopInstance(chalId, 'expiree')
       notifStore.addNotification({
         id: Date.now(),
         title: 'INSTANCE EXPIRÉE',
@@ -191,16 +221,18 @@ function createLocalInstance(chalId, url, initialSeconds = INITIAL_DURATION_SECO
 /**
  * Stop Docker Instance
  */
-const stopInstance = async (chalId = selectedChallenge.value.id) => {
+const stopInstance = async (chalId = selectedChallenge.value.id, targetEndStatus = 'arretee') => {
   const instance = runningInstances.value.get(chalId)
+  const instanceId = instance?.id || chalId
   if (instance && instance.timerInterval) {
     clearInterval(instance.timerInterval)
   }
   runningInstances.value.delete(chalId)
+  lastStatusByChallenge.value.set(chalId, targetEndStatus)
   quotaAlertMessage.value = ''
 
   try {
-    await challengeService.stopInstance(chalId)
+    await challengeService.stopInstance(instanceId)
   } catch (err) {
     // Silent offline catch
   }
@@ -208,33 +240,52 @@ const stopInstance = async (chalId = selectedChallenge.value.id) => {
 
 /**
  * Extend Docker Instance (+30 min / 1800s)
- * Ceiling: 3 hours (10800s)
+ * Ceiling: 3 hours (10800s) - Never falls back to mock on HTTP 409 Conflict
  */
 const extendInstance = async () => {
   const chalId = selectedChallenge.value.id
   const instance = runningInstances.value.get(chalId)
   if (!instance) return
 
+  quotaAlertMessage.value = ''
+
   if (instance.remainingSeconds >= MAX_DURATION_SECONDS) {
+    const maxMsg = 'Plafond de 3 heures atteint : impossible de prolonger davantage cette instance.'
+    quotaAlertMessage.value = maxMsg
     notifStore.addNotification({
       id: Date.now(),
-      title: 'PLAFOND ATTEINT',
+      title: 'PLAFOND ATTEINT (409)',
       category: 'FIRST_BLOOD',
-      message: 'Durée maximale atteinte (3 heures maximum par instance).',
+      message: maxMsg,
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
     })
     return
   }
 
   try {
-    const res = await challengeService.extendInstance(chalId)
-    if (typeof res?.expires_in === 'number') {
-      instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, res.expires_in)
-    } else {
-      instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
-    }
+    const res = await challengeService.extendInstance(instance.id || chalId)
+    const updatedSeconds = computeRemainingSeconds(
+      res,
+      Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
+    )
+    instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, updatedSeconds)
   } catch (err) {
-    // Fallback logic
+    // 409 Conflict: Do NOT fall back to mock — display backend error explicitly
+    if (err.isConflict || err.status === 409) {
+      const conflictMsg =
+        err.message || 'Plafond de 3 heures atteint : impossible de prolonger davantage cette instance.'
+      quotaAlertMessage.value = conflictMsg
+      notifStore.addNotification({
+        id: Date.now(),
+        title: 'PROLONGATION REFUSÉE (409)',
+        category: 'FIRST_BLOOD',
+        message: conflictMsg,
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      })
+      return
+    }
+
+    // Resilient fallback only when backend is unreachable
     console.warn('[Docker / Extend Fallback] Prolongation en mode résilient.')
     instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
   }
@@ -412,7 +463,7 @@ onUnmounted(() => {
           <div class="flex flex-wrap items-center justify-between gap-4 pb-2 border-b border-[#333f59]/60">
             <div class="flex items-center gap-3">
               <h2 class="text-xl font-black text-white font-inter tracking-tight">
-                Catalogue Défis Web HTTPS
+                Catalogue des Défis V1
               </h2>
               <span class="text-xs font-mono text-slate-400 bg-[#162545] px-2 py-0.5 rounded border border-[#333f59]">
                 {{ filteredChallenges.length }}
@@ -488,39 +539,103 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Empty State for Non-V1 Categories (Réseau, Crypto, Système, Forensic) -->
+          <!-- Empty State for V2 OpenVPN Categories (Réseau, Système) or Empty Filter -->
           <div
             v-else
             class="bg-[#162545]/30 border border-dashed border-[#333f59] rounded-xl p-10 text-center space-y-3"
           >
-            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[11px] font-mono text-[#7ec8ff] uppercase">
-              <span class="w-2 h-2 rounded-full bg-[#ffcc00]"></span>
-              Roadmap Infrastructure
-            </div>
-            <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
-              Disponible en V2 — OpenVPN
-            </h3>
-            <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
-              La catégorie <strong class="text-slate-200">{{ selectedCategoryFilter }}</strong> nécessite un accès réseau isolé via tunnel OpenVPN, prévu pour la version V2 de la plateforme. En V1, tous les défis actifs sont 100 % Web HTTPS (Traefik).
-            </p>
+            <template v-if="selectedCategoryFilter === 'Réseau' || selectedCategoryFilter === 'Système'">
+              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[11px] font-mono text-[#7ec8ff] uppercase">
+                <span class="w-2 h-2 rounded-full bg-[#ffcc00]"></span>
+                Roadmap Infrastructure
+              </div>
+              <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
+                Disponible en V2 — OpenVPN
+              </h3>
+              <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
+                La catégorie <strong class="text-slate-200">{{ selectedCategoryFilter }}</strong> nécessite un accès réseau isolé via tunnel OpenVPN, prévu pour la version V2 de la plateforme.
+              </p>
+            </template>
+            <template v-else>
+              <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
+                Aucun défi actif dans cette catégorie
+              </h3>
+              <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
+                Aucun défi disponible pour le filtre sélectionné.
+              </p>
+            </template>
           </div>
         </div>
       </div>
 
       <!-- ========================================== -->
-      <!-- RIGHT COLUMN (4 cols): ATTACK ENVIRONMENT  -->
+      <!-- RIGHT COLUMN (4 cols): ATTACK ENVIRONMENT OR FILE DOWNLOAD -->
       <!-- ========================================== -->
       <div class="lg:col-span-4 lg:sticky lg:top-24 space-y-4">
-        <!-- Quota Alert Box if triggered -->
+        <!-- MODE FICHIER : Ressource à analyser (Sans conteneur) -->
+        <div
+          v-if="selectedChallenge.type_acces === 'fichier'"
+          class="relative bg-[#162545]/50 border border-[#333f59] rounded-lg p-6 backdrop-blur-sm space-y-6"
+        >
+          <!-- Tech Brackets Accents -->
+          <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"></span>
+          <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"></span>
+          <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"></span>
+          <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"></span>
+
+          <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-3">
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider font-rajdhani flex items-center gap-2">
+              <span class="w-2 h-2 bg-amber-400"></span>
+              Ressource à analyser
+            </h2>
+            <span class="text-[10px] font-mono text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+              SANS CONTENEUR
+            </span>
+          </div>
+
+          <div class="bg-[#050b14] border border-[#333f59]/80 rounded-md p-5 font-mono text-xs space-y-4 text-center">
+            <div class="w-12 h-12 mx-auto rounded-full bg-[#162545] border border-[#333f59] flex items-center justify-center text-amber-400">
+              <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+              </svg>
+            </div>
+            <div class="space-y-1.5">
+              <div class="text-slate-200 font-semibold font-rajdhani text-sm uppercase tracking-wide">
+                Analyse Locale Hors-Ligne
+              </div>
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                Ce défi ne nécessite aucune instance Docker. Téléchargez l'artefact ci-dessous et analysez-le sur votre poste pour extraire le flag.
+              </p>
+            </div>
+            <div class="bg-[#0a1a2f] border border-[#333f59] rounded px-3 py-2 text-[11px] text-[#7ec8ff] truncate">
+              {{ selectedChallenge.fichier_url }}
+            </div>
+          </div>
+
+          <a
+            :href="selectedChallenge.fichier_url"
+            download
+            class="w-full bg-gradient-to-r from-[#004e7a] to-[#7ec8ff] hover:opacity-90 text-white font-rajdhani font-bold py-3 rounded text-sm tracking-wider uppercase transition-all shadow cursor-pointer flex items-center justify-center gap-2"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+            </svg>
+            <span>Télécharger le fichier</span>
+          </a>
+        </div>
+
+        <!-- MODE WEB : Environnement d'attaque Docker -->
+        <template v-else>
+          <!-- Quota / Ceiling Alert Box (HTTP 409 Conflict) -->
         <div
           v-if="quotaAlertMessage"
-          class="bg-[#ff3e3e]/15 border-2 border-[#ff3e3e] rounded-lg p-4 text-xs font-mono text-white flex items-start gap-3 shadow-lg shadow-[#ff3e3e]/10 animate-bounce"
+          class="bg-[#ff3e3e]/15 border-2 border-[#ff3e3e] rounded-lg p-4 text-xs font-mono text-white flex items-start gap-3 shadow-lg shadow-[#ff3e3e]/10"
         >
           <svg class="w-5 h-5 text-[#ff3e3e] shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
           </svg>
           <div>
-            <div class="font-bold text-[#ff3e3e] uppercase font-rajdhani text-sm">Quota Dépassé (409)</div>
+            <div class="font-bold text-[#ff3e3e] uppercase font-rajdhani text-sm">Action refusée (409 Conflict)</div>
             <p class="text-slate-200 mt-1">{{ quotaAlertMessage }}</p>
           </div>
         </div>
@@ -532,19 +647,26 @@ onUnmounted(() => {
           <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"></span>
           <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"></span>
 
-          <!-- Panel Header with Active Instances Counter -->
+          <!-- Panel Header with Active Instances Counter & PostgreSQL v1.4 Status Badge -->
           <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-3">
             <h2 class="text-sm font-bold text-white uppercase tracking-wider font-rajdhani flex items-center gap-2">
               <span class="w-2 h-2 bg-[#7ec8ff]"></span>
               Environnement d'attaque
             </h2>
             <div class="flex items-center gap-2 font-mono text-[10px]">
-              <span class="text-slate-400">QUOTA :</span>
+              <span
+                class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded border font-bold uppercase"
+                :class="currentStatusMeta.badgeClass"
+              >
+                <span class="w-1.5 h-1.5 rounded-full" :class="currentStatusMeta.dotClass"></span>
+                <span>{{ currentStatusMeta.label }}</span>
+              </span>
               <span
                 :class="[
                   runningInstances.size >= 2 ? 'text-[#ff3e3e] font-bold' : 'text-[#7ec8ff] font-bold',
                   'px-1.5 py-0.5 rounded bg-[#0a1a2f] border border-[#333f59]'
                 ]"
+                title="Instances actives simultanées"
               >
                 {{ runningInstances.size }} / 2
               </span>
@@ -554,33 +676,38 @@ onUnmounted(() => {
           <!-- Terminal Screen Container -->
           <div class="bg-[#050b14] border border-[#333f59]/80 rounded-md p-5 font-mono text-xs space-y-4 min-h-[220px] flex flex-col justify-center">
             <!-- ---------------------------------------- -->
-            <!-- STATE 1: IDLE / REPOS                    -->
+            <!-- STATE 1: ARRETEE / EXPIREE / ERREUR      -->
             <!-- ---------------------------------------- -->
             <div v-if="!isCurrentRunning && !isCurrentLoading" class="space-y-4 text-center py-2">
-              <div class="w-12 h-12 mx-auto rounded-full bg-[#162545] border border-[#333f59] flex items-center justify-center text-slate-400">
-                <svg class="w-6 h-6 text-[#7ec8ff]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <div
+                class="w-12 h-12 mx-auto rounded-full bg-[#162545] border flex items-center justify-center"
+                :class="currentInstanceStatus === 'erreur' ? 'border-[#ff3e3e] text-[#ff3e3e]' : 'border-[#333f59] text-[#7ec8ff]'"
+              >
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
               <div class="space-y-1">
                 <div class="text-slate-200 font-semibold font-rajdhani text-sm uppercase tracking-wide">
-                  Instance Prête au Déploiement
+                  <template v-if="currentInstanceStatus === 'expiree'">Instance Expirée</template>
+                  <template v-else-if="currentInstanceStatus === 'erreur'">Erreur de Déploiement</template>
+                  <template v-else>Instance Prête au Déploiement</template>
                 </div>
                 <div class="text-[11px] text-slate-400 leading-relaxed max-w-xs mx-auto">
                   Route HTTPS isolée via reverse proxy Traefik.<br />
-                  <span class="text-slate-500">Durée standard : 60 minutes.</span>
+                  <span class="text-slate-500">Durée standard : {{ selectedChallenge.timeoutMinutes || 60 }} minutes.</span>
                 </div>
               </div>
             </div>
 
             <!-- ---------------------------------------- -->
-            <!-- STATE 2: LOADING / CHARGEMENT (3s)       -->
+            <!-- STATE 2: CREATION (Démarrage...)         -->
             <!-- ---------------------------------------- -->
             <div v-else-if="isCurrentLoading" class="space-y-4 text-center py-4">
               <div class="flex justify-center">
                 <!-- Tailwind Animated Spinner -->
                 <svg
-                  class="animate-spin h-9 w-9 text-[#7ec8ff]"
+                  class="animate-spin h-9 w-9 text-amber-400"
                   xmlns="http://www.w3.org/2000/svg"
                   fill="none"
                   viewBox="0 0 24 24"
@@ -594,8 +721,8 @@ onUnmounted(() => {
                 </svg>
               </div>
               <div class="space-y-1">
-                <div class="text-[#7ec8ff] font-bold font-rajdhani text-sm uppercase tracking-wider animate-pulse">
-                  Initialisation du conteneur Web...
+                <div class="text-amber-400 font-bold font-rajdhani text-sm uppercase tracking-wider animate-pulse">
+                  Démarrage…
                 </div>
                 <div class="text-[10px] text-slate-400 font-mono">
                   Attribution du sous-domaine Traefik HTTPS
@@ -604,14 +731,14 @@ onUnmounted(() => {
             </div>
 
             <!-- ---------------------------------------- -->
-            <!-- STATE 3: RUNNING / ACTIF (HTTPS Clignotant & Cliquable) -->
+            <!-- STATE 3: EN_LIGNE (HTTPS Cliquable)      -->
             <!-- ---------------------------------------- -->
             <div v-else-if="isCurrentRunning" class="space-y-4">
               <!-- Online status badge -->
               <div class="flex items-center justify-between">
-                <div class="flex items-center gap-2 text-emerald-400 font-bold tracking-wider">
+                <div class="flex items-center gap-2 text-emerald-400 font-bold tracking-wider uppercase">
                   <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                  <span>INSTANCE EN LIGNE</span>
+                  <span>En ligne</span>
                 </div>
                 <span class="text-[10px] font-mono text-[#7ec8ff] uppercase bg-[#004e7a]/40 px-2 py-0.5 rounded border border-[#7ec8ff]/40">
                   HTTPS / TLS
@@ -724,6 +851,7 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
+        </template>
       </div>
     </div>
   </div>

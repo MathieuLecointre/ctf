@@ -24,6 +24,8 @@ const defaultFormData = {
   category: 'Web',
   subcategory: 'Injection',
   categoryCode: 'WEB',
+  type_acces: 'web',
+  fichier_url: '',
   points: 100,
   difficulty: 2,
   timeoutMinutes: 60,
@@ -37,7 +39,12 @@ const defaultFormData = {
 const formData = ref({ ...defaultFormData })
 
 const categories = OFFICIAL_CATEGORIES
-const webSubcategories = ['Injection', 'Client-Side', 'API & Auth', 'Server-Side']
+const accessTypes = [
+  { label: 'Web (Conteneur HTTPS Traefik)', value: 'web' },
+  { label: 'Fichier (Téléchargement sans conteneur)', value: 'fichier' },
+  { label: 'VPN (Réseau / Système V2)', value: 'vpn' }
+]
+const webSubcategories = ['Injection', 'Client-Side', 'API & Auth', 'Server-Side', 'Asymétrique', 'Réseau / PCAP']
 
 // Docker Whitelist Regex: strictly requires starting with 'ctf/'
 const DOCKER_IMAGE_REGEX = /^ctf\/[a-z0-9\-_]+(:[a-z0-9.\-_]+)?$/
@@ -84,13 +91,15 @@ const openEditModal = (chal) => {
     category: chal.category,
     subcategory: chal.subcategory || 'Injection',
     categoryCode: chal.categoryCode || 'WEB',
+    type_acces: chal.type_acces || 'web',
+    fichier_url: chal.fichier_url || '',
     points: chal.points,
     difficulty: chal.difficulty,
     timeoutMinutes: chal.timeoutMinutes || 60,
     isActive: chal.isActive !== false,
     description: chal.description,
     flag: chal.flag || 'CTF{flag_placeholder}',
-    dockerImage: chal.dockerImage || `ctf/${chal.id}:1.0`,
+    dockerImage: chal.dockerImage || (chal.type_acces === 'web' ? `ctf/${chal.id}:1.0` : ''),
     author: chal.author || 'Admin'
   }
   formErrors.value = {}
@@ -118,14 +127,20 @@ const validateForm = () => {
     errors.flag = 'Le flag doit respecter le format CTF{...} sans espaces.'
   }
 
-  // Docker Image Security Rule: Whitelist enforced
-  const image = formData.value.dockerImage.trim()
-  if (!image) {
-    errors.dockerImage = "L'image Docker est obligatoire."
-  } else if (!image.startsWith('ctf/')) {
-    errors.dockerImage = "Règle de sécurité orchestrateur : l'image doit obligatoirement commencer par 'ctf/' (ex: ctf/web-sqli:1.0)."
-  } else if (!DOCKER_IMAGE_REGEX.test(image)) {
-    errors.dockerImage = 'Format d\'image Docker invalide (utilisez des minuscules, chiffres, tirets et un tag optionnel ex: ctf/web-app:1.0).'
+  // Conditional validation by type_acces
+  if (formData.value.type_acces === 'web') {
+    const image = (formData.value.dockerImage || '').trim()
+    if (!image) {
+      errors.dockerImage = "L'image Docker est obligatoire pour un défi Web."
+    } else if (!image.startsWith('ctf/')) {
+      errors.dockerImage = "Règle de sécurité orchestrateur : l'image doit obligatoirement commencer par 'ctf/' (ex: ctf/web-sqli:1.0)."
+    } else if (!DOCKER_IMAGE_REGEX.test(image)) {
+      errors.dockerImage = 'Format d\'image Docker invalide (utilisez des minuscules, chiffres, tirets et un tag optionnel ex: ctf/web-app:1.0).'
+    }
+  } else if (formData.value.type_acces === 'fichier') {
+    if (!(formData.value.fichier_url || '').trim()) {
+      errors.fichier_url = "L'URL de téléchargement du fichier est obligatoire (ex: /downloads/archive.zip)."
+    }
   }
 
   formErrors.value = errors
@@ -139,11 +154,15 @@ const handleSubmit = async () => {
   isSubmitting.value = true
 
   try {
+    const isWeb = formData.value.type_acces === 'web'
+    const isFile = formData.value.type_acces === 'fichier'
     const payload = {
       ...formData.value,
+      dockerImage: isWeb ? formData.value.dockerImage.trim() : null,
+      fichier_url: isFile ? formData.value.fichier_url.trim() : null,
       categoryCode: formData.value.category.toUpperCase().slice(0, 4),
-      targetSubdomain: formData.value.title.toLowerCase().replace(/[^a-z0-9]/g, '-'),
-      targetUrl: `https://${Math.random().toString(36).substring(2, 10)}.chal.ctf.upjv.local`,
+      targetSubdomain: isWeb ? formData.value.title.toLowerCase().replace(/[^a-z0-9]/g, '-') : null,
+      targetUrl: isWeb ? `https://${Math.random().toString(36).substring(2, 10)}.chal.ctf.upjv.local` : null,
       borderAccent: 'border-emerald-500/80',
       badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
     }
@@ -311,9 +330,10 @@ const toggleChallengeStatus = async (chal) => {
             <tr class="border-b border-[#333f59] text-xs font-bold uppercase tracking-wider text-slate-400 bg-[#0a1a2f]/60">
               <th class="py-3.5 px-4">Titre du Défi</th>
               <th class="py-3.5 px-4">Catégorie</th>
+              <th class="py-3.5 px-4 text-center">Type d'accès</th>
               <th class="py-3.5 px-4 text-center">Statut</th>
               <th class="py-3.5 px-4 text-center">Points</th>
-              <th class="py-3.5 px-4">Image Docker (VM 2)</th>
+              <th class="py-3.5 px-4">Ressource / Image Docker</th>
               <th class="py-3.5 px-4 text-right">Actions</th>
             </tr>
           </thead>
@@ -343,6 +363,22 @@ const toggleChallengeStatus = async (chal) => {
                 </span>
               </td>
 
+              <!-- Type d'accès Badge -->
+              <td class="py-3.5 px-4 text-center">
+                <span
+                  :class="[
+                    (chal.type_acces || 'web') === 'web'
+                      ? 'text-[#7ec8ff] bg-[#004e7a]/30 border-[#7ec8ff]/40'
+                      : chal.type_acces === 'fichier'
+                        ? 'text-amber-400 bg-amber-500/10 border-amber-500/40'
+                        : 'text-purple-400 bg-purple-500/10 border-purple-500/40',
+                    'px-2 py-0.5 rounded border font-mono text-[10px] font-bold uppercase'
+                  ]"
+                >
+                  {{ chal.type_acces || 'web' }}
+                </span>
+              </td>
+
               <!-- Active / Inactive Status Badge -->
               <td class="py-3.5 px-4 text-center">
                 <span
@@ -366,13 +402,22 @@ const toggleChallengeStatus = async (chal) => {
                 {{ chal.points }} pts
               </td>
 
-              <!-- Docker Image with Whitelist Badge -->
+              <!-- Resource: Docker Image or File URL -->
               <td class="py-3.5 px-4">
-                <div class="flex items-center gap-1.5 font-mono text-xs">
+                <div v-if="(chal.type_acces || 'web') === 'web'" class="flex items-center gap-1.5 font-mono text-xs">
                   <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
                   <code class="px-2 py-0.5 rounded bg-[#0a1a2f] border border-[#333f59] text-emerald-400 font-bold">
                     {{ chal.dockerImage || `ctf/${chal.id}:1.0` }}
                   </code>
+                </div>
+                <div v-else-if="chal.type_acces === 'fichier'" class="flex items-center gap-1.5 font-mono text-xs">
+                  <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                  <code class="px-2 py-0.5 rounded bg-[#0a1a2f] border border-[#333f59] text-amber-300 font-bold truncate max-w-[220px]">
+                    {{ chal.fichier_url }}
+                  </code>
+                </div>
+                <div v-else class="font-mono text-xs text-purple-400">
+                  Tunnel OpenVPN (V2)
                 </div>
               </td>
 
@@ -408,7 +453,7 @@ const toggleChallengeStatus = async (chal) => {
             </tr>
 
             <tr v-if="filteredChallenges.length === 0">
-              <td colspan="6" class="py-12 text-center text-slate-500 font-mono text-xs">
+              <td colspan="7" class="py-12 text-center text-slate-500 font-mono text-xs">
                 <template v-if="selectedCategory !== 'ALL' && selectedCategory !== 'Web'">
                   Disponible en V2 — OpenVPN (aucun défi {{ selectedCategory }} actif en V1).
                 </template>
@@ -506,6 +551,21 @@ const toggleChallengeStatus = async (chal) => {
             </div>
           </div>
 
+          <!-- Row 1.5: Type d'accès (web, fichier, vpn) -->
+          <div class="space-y-1">
+            <label class="block text-slate-300 uppercase tracking-wider font-bold">
+              Type d'accès (v_catalogue) *
+            </label>
+            <select
+              v-model="formData.type_acces"
+              class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-[#7ec8ff] font-bold px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            >
+              <option v-for="t in accessTypes" :key="t.value" :value="t.value">
+                {{ t.label }}
+              </option>
+            </select>
+          </div>
+
           <!-- Row 2: Difficulty, Points (Official Scale) & Timeout -->
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="space-y-1">
@@ -592,8 +652,13 @@ const toggleChallengeStatus = async (chal) => {
             </span>
           </div>
 
-          <!-- DOCKER IMAGE WITH STRICT WHITELIST RULE -->
-          <div class="space-y-1 p-3.5 bg-[#0a1a2f] border-2 rounded-xl" :class="formErrors.dockerImage ? 'border-[#ff3e3e]' : 'border-[#333f59]'">
+          <!-- CONDITIONAL RESOURCE FIELD BY type_acces -->
+          <!-- 1. WEB : DOCKER IMAGE WITH STRICT WHITELIST RULE -->
+          <div
+            v-if="formData.type_acces === 'web'"
+            class="space-y-1 p-3.5 bg-[#0a1a2f] border-2 rounded-xl"
+            :class="formErrors.dockerImage ? 'border-[#ff3e3e]' : 'border-[#333f59]'"
+          >
             <div class="flex items-center justify-between">
               <label class="block text-slate-200 uppercase tracking-wider font-bold flex items-center gap-2">
                 <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -623,6 +688,39 @@ const toggleChallengeStatus = async (chal) => {
             <p v-else class="text-[10px] text-slate-400 mt-0.5">
               L'orchestrateur Docker Swarm rejette tout conteneur ne démarrant pas par le préfixe <code class="text-white">ctf/</code>.
             </p>
+          </div>
+
+          <!-- 2. FICHIER : DOWNLOAD URL -->
+          <div
+            v-else-if="formData.type_acces === 'fichier'"
+            class="space-y-1 p-3.5 bg-[#0a1a2f] border-2 rounded-xl"
+            :class="formErrors.fichier_url ? 'border-[#ff3e3e]' : 'border-[#333f59]'"
+          >
+            <div class="flex items-center justify-between">
+              <label class="block text-slate-200 uppercase tracking-wider font-bold">
+                URL du fichier à télécharger (fichier_url) *
+              </label>
+              <span class="text-[10px] text-amber-400 font-bold bg-amber-500/10 px-2 py-0.5 rounded border border-amber-500/30">
+                SANS CONTENEUR
+              </span>
+            </div>
+            <input
+              v-model="formData.fichier_url"
+              type="text"
+              placeholder="/downloads/capture_suspecte.pcap"
+              class="w-full bg-[#162545] border border-[#333f59] focus:border-[#7ec8ff] text-amber-300 font-bold px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            />
+            <p v-if="formErrors.fichier_url" class="text-[#ff3e3e] text-[11px] font-semibold mt-1">
+              {{ formErrors.fichier_url }}
+            </p>
+          </div>
+
+          <!-- 3. VPN : INFO V2 -->
+          <div
+            v-else
+            class="p-3.5 bg-[#0a1a2f] border border-purple-500/40 rounded-xl text-[11px] text-purple-300"
+          >
+            Ce défi sera marqué <code class="text-white">type_acces = 'vpn'</code> et restera masqué du catalogue V1 (réservé au déploiement OpenVPN V2).
           </div>
 
           <!-- Modal Actions -->

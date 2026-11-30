@@ -11,8 +11,10 @@ onMounted(async () => {
   await userStore.fetchProfile()
 })
 
-// Active challenges only
-const activeChallenges = computed(() => sharedChallenges.value.filter((c) => c.isActive !== false))
+// Active V1 challenges only
+const activeChallenges = computed(() =>
+  sharedChallenges.value.filter((c) => c.isActive !== false && c.type_acces !== 'vpn')
+)
 
 // Total available challenges count
 const totalChallengesCount = computed(() => activeChallenges.value.length)
@@ -26,10 +28,10 @@ const completionRate = computed(() => {
 const categoriesProgress = computed(() => {
   const groups = [
     { key: 'Web', label: 'Web (HTTPS / Traefik V1)', icon: 'browser', v1Ready: true },
+    { key: 'Crypto', label: 'Crypto (Fichiers V1)', icon: 'lock', v1Ready: true },
+    { key: 'Forensic', label: 'Forensic (Fichiers V1)', icon: 'key', v1Ready: true },
     { key: 'Réseau', label: 'Réseau (Disponible en V2 — OpenVPN)', icon: 'server', v1Ready: false },
-    { key: 'Crypto', label: 'Crypto (Disponible en V2 — OpenVPN)', icon: 'lock', v1Ready: false },
     { key: 'Système', label: 'Système (Disponible en V2 — OpenVPN)', icon: 'terminal', v1Ready: false },
-    { key: 'Forensic', label: 'Forensic (Disponible en V2 — OpenVPN)', icon: 'key', v1Ready: false },
   ]
 
   return groups.map((g) => {
