@@ -44,8 +44,8 @@ GRANT SELECT ON
     v_scoreboard, v_scoreboard_semaine, v_activite_recente, v_stats_challenge,
     v_temps_moyen_resolution, v_instances_actives, v_kpi_plateforme,
     v_detection_bruteforce, v_resolutions_suspectes, v_ip_partagees,
-    v_activite_journaliere, categorie
-TO ctf_readonly;
+    v_activite_journaliere
+TO ctf_readonly;                       -- vues uniquement : aucune table, donc aucun hash visible
 ALTER ROLE ctf_readonly SET default_transaction_read_only = on;
 EOSQL
 

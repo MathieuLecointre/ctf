@@ -100,7 +100,7 @@ JOIN categorie cat ON cat.id_categorie = c.id_categorie;
 -- Catalogue joueur (/challenges) : uniquement les défis actifs, sans aucune donnée de flag
 CREATE VIEW v_catalogue AS
 SELECT c.id_challenge, c.titre, c.description, cat.nom AS categorie, cat.couleur,
-       c.difficulte, c.points, c.duree_instance_min, c.type_acces,
+       c.difficulte, c.points, c.duree_instance_min, c.type_acces, c.fichier_url,
        a.pseudo AS auteur,
        (SELECT COUNT(*) FROM indice i WHERE i.id_challenge = c.id_challenge) AS nb_indices,
        st.nb_resolus, COALESCE(st.taux_completion_pct, 0) AS taux_completion_pct

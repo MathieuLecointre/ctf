@@ -9,8 +9,8 @@ Responsable : **Abdellah HADJ ABDERRAHMANE**. Technologies : PostgreSQL 16 et Re
 | `init/02_fonctions_triggers.sql` | Règles métier dans la base : points et First Blood, badges automatiques, journal immuable, contrôle admin, expiration des instances |
 | `init/03_vues.sql` | 16 vues : scoreboards, catalogue, profil, analytics admin, anti-triche |
 | `init/04_roles.sh` | Rôles à moindre privilège : `ctf_app` (backend) et `ctf_readonly` (Grafana) |
-| `init/05_seed.sql` | Données de test : les **5 vrais défis web du dépôt**, SSRF et JWT (masqués), 11 défis non web en accès VPN, ~30 joueurs, 30 jours d'historique et 3 scénarios de triche |
-| `tests/test_regles_metier.sql` | 18 tests des règles métier (tous passent) |
+| `init/05_seed.sql` | Données de test : **7 défis web conteneurisés** (images `ctf/web-*:1.0`, flag dynamique), 5 défis Crypto/Forensic à fichier (flag statique), 6 défis Réseau/Système désactivés (V2), ~30 joueurs, 30 jours d'historique, 3 scénarios de triche |
+| `tests/test_regles_metier.sql` | 21 tests des règles métier (tous passent) |
 | `docker-compose.database.yml` | Services `db` et `redis` à fusionner dans le compose principal |
 | `.env.example` | Variables à copier dans `.env` (jamais commité) |
 
@@ -52,11 +52,21 @@ Flags : ceux des vrais défis (`challenges/*/Dockerfile`), stockés sous forme d
 - **VM2** (10.1.136.73, « non fiable, jetable, sans secret ») **n'a aucun accès à la base**. L'orchestrateur de VM2 est sans état : c'est l'API de VM1 qui écrit tout en base.
 - Les sauvegardes partent hors des VMs (gérées par Hamza).
 
+## Types de défis (V1, validé le 30/11 avec Mathieu et Hamza)
+| `type_acces` | Catégories | Conteneur | `type_flag` | Vérification du flag |
+|---|---|---|---|---|
+| `web` | Web (7 défis) | oui, sur VM2 via Traefik | `dynamique` | l'API recalcule `HMAC(FLAG_SECRET, id_utilisateur:id_challenge)` et compare avec `hmac.compare_digest`. Rien n'est stocké. |
+| `fichier` | Crypto, Forensic | non (`fichier_url` à télécharger) | `statique` | `sha256(flag) == flag_hash` |
+| `vpn` | Réseau, Système | V2 (OpenVPN) | `statique` | désactivés en V1 (`est_actif = false`) |
+
+Contraintes en base : statique ⇔ `flag_hash` renseigné ; dynamique ⇒ `web` ; `web`/`vpn` ⇒ `image_docker` ; `fichier` ⇒ `fichier_url`. Le trigger `instance_quota` refuse de lancer une instance pour un défi qui n'est pas `web` (hint `pas_de_conteneur`).
+⚠ Pour le flag dynamique, chaque défi doit lire la variable d'environnement `FLAG` **au démarrage** du conteneur. Un `ARG FLAG` figé au build ne suffit pas.
+
 ## Contrat avec le backend (Ethan)
-**Adresse IP du joueur (anti-triche)** : l'API se trouve derrière Traefik. Il faut donc lire l'IP dans `X-Forwarded-For`, en ne faisant confiance qu'à Traefik (uvicorn `--proxy-headers --forwarded-allow-ips=<IP de Traefik>`). Sinon, toutes les soumissions auront l'IP du conteneur Traefik.
+**Adresse IP du joueur (anti-triche)** : l'API se trouve derrière Traefik. Il faut donc lire l'IP dans `X-Forwarded-For`, en ne faisant confiance qu'à Traefik (uvicorn `--proxy-headers --forwarded-allow-ips=172.20.0.10`, IP fixe de Traefik sur `net_core`). Sinon, toutes les soumissions auront l'IP du conteneur Traefik.
 À noter : les joueurs passent par le réseau de l'UPJV. `v_ip_partagees` donne donc un **indice**, pas une preuve.
 
-**Vérifier un flag statique** : calculer `sha256(flag_soumis)` en hexadécimal et le comparer à `challenge.flag_hash`. Le flag n'est jamais stocké en clair.
+**Vérifier un flag** : voir le tableau « Types de défis ». Statique : `sha256(flag_soumis)` comparé à `challenge.flag_hash`. Dynamique : HMAC recalculé. Le flag n'est jamais stocké en clair.
 - **Flag dynamique** (`type_flag = 'dynamique'`) : `flag = "CTF{" + HMAC_SHA256(FLAG_SECRET, f"{id_utilisateur}:{id_challenge}")[:32] + "}"`.
   Il est calculé **sur VM1** (le secret ne quitte jamais VM1), transmis à l'orchestrateur, puis injecté dans le conteneur (variable `FLAG`). À la soumission, il est recalculé. Rien n'est stocké, et VM2 ne contient aucun secret.
 
@@ -68,6 +78,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 | `23505` sur `uq_soumission_valide` | flag déjà validé | 200 avec « Flag déjà validé » (ou 409) |
 | `23505` sur `uq_instance_active_par_defi` | une instance est déjà active ou en création pour ce défi | **409 Conflict** |
 | `P0001`, hint `quota_instances` | déjà 2 instances actives pour ce joueur | **409 Conflict** |
+| `P0001`, hint `pas_de_conteneur` | défi à fichier ou VPN : pas d'instance | 400 |
 | `P0001`, hint `joueur_banni` | joueur banni | 403 |
 | `P0001`, hint `defi_inactif` | défi masqué | 404 |
 | `P0001`, hint `admin_requis` | ajustement par un non-admin | 403 |
@@ -82,7 +93,8 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 - `challenge.type_acces` : `web` pour un défi en HTTPS via Traefik (seul cas en V1), `vpn` pour un défi qui passe par OpenVPN (évolution S6). En V1, l'API refuse de lancer les défis `vpn`.
 - Arrêt ou flag validé : `statut='arretee', date_fin=now()`. Échec de création : `statut='erreur', date_fin=now()`.
 - Réinitialiser : passer l'ancienne instance en `'arretee'` et en créer une nouvelle, dans la même transaction.
-- Timeout : appeler `SELECT * FROM fn_expirer_instances();` toutes les 30 à 60 s. La fonction renvoie les `container_id` à détruire.
+- Timeout : appeler `SELECT * FROM fn_expirer_instances();` toutes les 30 à 60 s. La fonction renvoie `id_instance` et `container_id` des instances expirées. L'API appelle alors `DELETE /instances/{id}` sur l'orchestrateur, qui supprime le conteneur et la route Traefik.
+- Au lancement, l'API envoie `ttl_minutes = challenge.duree_instance_min` à l'orchestrateur (refusé au-delà de 180, comme le CHECK de la base).
 
 **Score** : jamais stocké. Il se lit dans `v_score_joueur` / `v_scoreboard`, ou avec `fn_score_joueur(id)`.
 
@@ -104,6 +116,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 | `cache:scoreboard` | cache du classement | 5 s |
 
 ## Historique des versions
+- **v1.4 (30/11)** : types de défis `web` / `fichier` / `vpn` (`fichier_url`, `image_docker` facultatif pour les fichiers), 7 défis web actifs en flag dynamique, Crypto/Forensic à fichier, Réseau/Système désactivés, cohérence des flags par CHECK, aucune instance pour un défi non web, `ctf_readonly` limité aux vues, 21 tests.
 - **v1.3 (30/11)** : 2 instances actives par joueur (une seule par défi), trigger `instance_quota`, plafond de 3 h (`ck_instance_duree_max`), durée d'instance limitée à 180 min, seed basé sur les vrais défis du dépôt, 18 tests.
 - **v1.2 (30/11)** : chemin `./init` dans le compose, `.gitattributes` (LF), section « Démarrage en local ».
 - **v1.1 (29/11)** : adaptation à l'architecture 2 VMs (`type_acces`, port VM2 unique, `X-Forwarded-For`).

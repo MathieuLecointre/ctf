@@ -5,8 +5,8 @@
 --  semaine et le monitoring restent cohérents le jour de la soutenance.
 --  Génération déterministe (setseed) : même résultat à chaque réinitialisation.
 --
---  DÉFIS : les 5 vrais défis web du dépôt (actifs), SSRF et JWT (prévus, masqués),
---  et 11 défis non web (accès OpenVPN, évolution S6) qui alimentent l'historique.
+--  DÉFIS : 7 défis web conteneurisés (flag dynamique), 5 défis Crypto/Forensic à fichier
+--  (flag statique haché), 6 défis Réseau/Système désactivés (V2, OpenVPN) qui gardent leur historique.
 --  COMPTES DE TEST — mot de passe commun : Password123!
 --     admin (admin) / SeisSiete (admin, auteur de défis) / darkhack3r (joueur des maquettes)
 --  NE JAMAIS charger ce fichier en production.
@@ -74,12 +74,12 @@ INSERT INTO t_defis VALUES
   'Un point de téléchargement de documents prend un chemin de fichier en paramètre. Remontez l''arborescence pour lire les fichiers sensibles du serveur.'),
  ('IDOR — API REST Étudiante Non Protégée', 'Web', 1, 'CTF{1d0r_br0k3n_0bj3ct_l3v3l_4uth_2026}', 'ctf/web-idor-profile:1.0', 8000, 30, true,
   'L''API du portail étudiant expose les dossiers des inscrits via des identifiants séquentiels. Accédez au dossier confidentiel du doyen.'),
- -- ===== Défis web prévus par Mathieu, pas encore développés : masqués (est_actif = false)
- ('SSRF — Générateur PDF & Métadonnées Cloud', 'Web', 4, 'CTF{ssrf_cl0ud_m3t4d4t4_l34k_v1}', 'ctf/web-ssrf-metadata:1.0', 80, 60, false,
+ -- ===== Les 2 défis web développés par Mathieu (SSRF, JWT) : actifs, comme les 5 autres
+ ('SSRF — Générateur PDF & Métadonnées Cloud', 'Web', 4, 'CTF{ssrf_cl0ud_m3t4d4t4_l34k_v1}', 'ctf/web-ssrf-metadata:1.0', 80, 60, true,
   'Un générateur de vignettes PDF convertit une URL fournie par l''utilisateur. Contournez le filtre d''adresses privées et interrogez le service de métadonnées interne.'),
- ('JWT Algorithm Confusion (RS256 → HS256)', 'Web', 5, 'CTF{jwt_k3y_c0nfus10n_rs4_h5256}', 'ctf/web-jwt-bypass:1.0', 80, 90, false,
+ ('JWT Algorithm Confusion (RS256 → HS256)', 'Web', 5, 'CTF{jwt_k3y_c0nfus10n_rs4_h5256}', 'ctf/web-jwt-bypass:1.0', 80, 90, true,
   'Les sessions sont signées en RS256. Exploitez la confusion d''algorithme pour forger un jeton administrateur valide.'),
- -- ===== Défis non web : nécessitent OpenVPN (évolution S6), type_acces = 'vpn'. Ils alimentent l'historique de démo.
+ -- ===== Défis non web. Le flag ci-dessous n'est utilisé (haché) que pour Crypto et Forensic ; pour les défis web il est indicatif (flag dynamique).
  ('Wireshark basique',         'Réseau',   1, 'CTF{p4ck3ts_d0nt_l13}',         'ctf/net-pcap-basique:1.0',  21,   30, true, 'Analysez la capture réseau et retrouvez le mot de passe FTP.'),
  ('ARP Spoofing',              'Réseau',   3, 'CTF{m4n_1n_th3_m1ddl3}',        'ctf/net-arp-spoof:1.0',     22,   60, true, 'Interceptez les échanges entre deux machines du réseau isolé.'),
  ('DNS Exfiltration',          'Réseau',   4, 'CTF{dns_1s_4_c0v3rt_ch4nn3l}',  'ctf/net-dns-exfil:1.0',     53,   90, true, 'Des données sortent du réseau... par des requêtes DNS.'),
@@ -92,13 +92,20 @@ INSERT INTO t_defis VALUES
  ('Forensic Basics',           'Forensic', 1, 'CTF{m3t4d4t4_t3lls_4ll}',       'ctf/for-exif:1.0',          22,   30, true, 'Une simple photo... et beaucoup de métadonnées.'),
  ('Dump mémoire',              'Forensic', 4, 'CTF{v0l4t1l1ty_m4st3r}',        'ctf/for-memdump:1.0',       22,   90, true, 'Analysez ce dump RAM pour retrouver le processus malveillant.');
 
+-- Règles V1 (validées par Mathieu et Hamza le 30/11) :
+--   Web              -> conteneur HTTPS via Traefik, flag DYNAMIQUE (HMAC calculé par l'API sur VM1, rien en base)
+--   Crypto, Forensic -> pas de conteneur, fichier à télécharger, flag STATIQUE (hash SHA-256)
+--   Réseau, Système  -> nécessitent OpenVPN : désactivés en V1 (est_actif = false en fin de script)
 INSERT INTO challenge (titre, description, id_categorie, id_auteur, difficulte, points, type_flag, flag_hash,
-                       image_docker, type_acces, port_interne, duree_instance_min, est_actif, date_creation)
+                       image_docker, type_acces, fichier_url, port_interne, duree_instance_min, est_actif, date_creation)
 SELECT d.titre, d.descr, c.id_categorie,
        (SELECT id_utilisateur FROM utilisateur WHERE pseudo = CASE WHEN d.cat = 'Web' THEN 'admin' ELSE 'SeisSiete' END),
-       d.diff, (ARRAY[50, 100, 150, 200, 300])[d.diff], 'statique',
-       encode(sha256(convert_to(d.flag, 'UTF8')), 'hex'),
-       d.image, CASE WHEN d.cat = 'Web' THEN 'web' ELSE 'vpn' END,   -- V1 : seuls les défis web passent par Traefik
+       d.diff, (ARRAY[50, 100, 150, 200, 300])[d.diff],
+       CASE WHEN d.cat = 'Web' THEN 'dynamique' ELSE 'statique' END,
+       CASE WHEN d.cat = 'Web' THEN NULL ELSE encode(sha256(convert_to(d.flag, 'UTF8')), 'hex') END,
+       CASE WHEN d.cat IN ('Crypto', 'Forensic') THEN NULL ELSE d.image END,
+       CASE WHEN d.cat = 'Web' THEN 'web' WHEN d.cat IN ('Crypto', 'Forensic') THEN 'fichier' ELSE 'vpn' END,
+       CASE WHEN d.cat IN ('Crypto', 'Forensic') THEN '/fichiers/' || replace(split_part(d.image, '/', 2), ':1.0', '') || '.zip' END,
        d.port, d.duree, d.actif, now() - interval '100 days'
 FROM t_defis d JOIN categorie c ON c.nom = d.cat;
 
@@ -259,10 +266,13 @@ JOIN utilisateur u ON u.pseudo = v.pseudo
 JOIN challenge c   ON c.titre  = v.titre;
 
 -- Un défi en brouillon (non visible dans le catalogue) pour la démo du back-office
-INSERT INTO challenge (titre, description, id_categorie, id_auteur, difficulte, points, type_flag, flag_hash, image_docker, est_actif)
+INSERT INTO challenge (titre, description, id_categorie, id_auteur, difficulte, points, type_flag, flag_hash, type_acces, fichier_url, est_actif)
 SELECT 'Stéganographie PNG (brouillon)', 'Défi en cours de préparation.', id_categorie,
        (SELECT id_utilisateur FROM utilisateur WHERE pseudo = 'SeisSiete'),
-       2, 100, 'statique', encode(sha256('CTF{h1dd3n_1n_p1x3ls}'::bytea), 'hex'), 'ctf/for-stegano:0.1', false
+       2, 100, 'statique', encode(sha256('CTF{h1dd3n_1n_p1x3ls}'::bytea), 'hex'), 'fichier', '/fichiers/for-stegano.zip', false
 FROM categorie WHERE nom = 'Forensic';
+
+-- Réseau et Système : nécessitent OpenVPN -> désactivés en V1 (leur historique reste dans les statistiques)
+UPDATE challenge SET est_actif = false WHERE type_acces = 'vpn';
 
 COMMIT;

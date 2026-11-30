@@ -50,6 +50,8 @@ volumes:
   pgdata:
 
 networks:
+  # En local, ce fichier crée lui-même net_core. Dans le compose principal de Hamza (VM1),
+  # net_core est créé par l'infra : remplacer "internal: true" par "external: true".
   net_core:
     internal: true
 # NB Grafana : pour lire les vues avec le rôle ctf_readonly, le conteneur Grafana

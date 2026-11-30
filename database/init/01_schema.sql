@@ -66,8 +66,9 @@ CREATE TABLE challenge (
     points              INT           NOT NULL,
     type_flag           VARCHAR(10)   NOT NULL DEFAULT 'statique',
     flag_hash           CHAR(64),                             -- SHA-256 hex du flag statique
-    image_docker        VARCHAR(150)  NOT NULL,
-    type_acces          VARCHAR(10)   NOT NULL DEFAULT 'web', -- web : HTTPS via Traefik (V1) ; vpn : OpenVPN (S6)
+    image_docker        VARCHAR(150),                         -- obligatoire si le défi lance un conteneur
+    type_acces          VARCHAR(10)   NOT NULL DEFAULT 'web', -- web : conteneur HTTPS via Traefik ; fichier : à télécharger ; vpn : V2
+    fichier_url         VARCHAR(255),                         -- lien du fichier à télécharger (défis 'fichier')
     port_interne        INT           NOT NULL DEFAULT 80,    -- port exposé DANS le conteneur
     duree_instance_min  SMALLINT      NOT NULL DEFAULT 60,    -- timeout de l'instance
     ram_max_mo          INT           NOT NULL DEFAULT 256,   -- limite mémoire du conteneur
@@ -83,8 +84,11 @@ CREATE TABLE challenge (
     CONSTRAINT ck_challenge_points      CHECK (points > 0),
     CONSTRAINT ck_challenge_type_flag   CHECK (type_flag IN ('statique', 'dynamique')),
     CONSTRAINT ck_challenge_flag_hash   CHECK (flag_hash IS NULL OR flag_hash ~ '^[0-9a-f]{64}$'),
-    CONSTRAINT ck_challenge_flag_requis CHECK (type_flag = 'dynamique' OR flag_hash IS NOT NULL),
-    CONSTRAINT ck_challenge_type_acces  CHECK (type_acces IN ('web', 'vpn')),
+    CONSTRAINT ck_challenge_flag_coherent CHECK ((type_flag = 'statique') = (flag_hash IS NOT NULL)),  -- statique <=> hash stocké
+    CONSTRAINT ck_challenge_flag_dynamique CHECK (type_flag = 'statique' OR type_acces = 'web'),         -- HMAC injecté dans un conteneur
+    CONSTRAINT ck_challenge_image       CHECK (type_acces = 'fichier' OR image_docker IS NOT NULL),
+    CONSTRAINT ck_challenge_fichier     CHECK (type_acces <> 'fichier' OR fichier_url IS NOT NULL),
+    CONSTRAINT ck_challenge_type_acces  CHECK (type_acces IN ('web', 'fichier', 'vpn')),
     CONSTRAINT ck_challenge_port        CHECK (port_interne BETWEEN 1 AND 65535),
     CONSTRAINT ck_challenge_duree       CHECK (duree_instance_min BETWEEN 5 AND 180),
     CONSTRAINT ck_challenge_ram         CHECK (ram_max_mo BETWEEN 32 AND 4096),
@@ -249,10 +253,11 @@ COMMENT ON TABLE indice           IS 'Indices progressifs d''un défi';
 COMMENT ON TABLE indice_debloque  IS 'Indices débloqués par chaque joueur';
 COMMENT ON TABLE defi_du_jour     IS 'Défi mis en avant chaque jour sur la page d''accueil';
 COMMENT ON COLUMN challenge.flag_hash      IS 'SHA-256 (hex) du flag statique ; le flag n''est jamais stocké en clair';
-COMMENT ON COLUMN challenge.type_flag      IS 'statique : flag fixe haché ; dynamique : flag HMAC calculé par le backend pour chaque joueur';
+COMMENT ON COLUMN challenge.type_flag      IS 'statique : flag fixe haché (défis à fichier) ; dynamique : flag HMAC propre à chaque joueur, calculé par l''API sur VM1 et injecté dans le conteneur (défis web), rien en base';
 COMMENT ON COLUMN soumission.flag_soumis   IS 'Flag saisi, conservé seulement pour les tentatives fausses';
 COMMENT ON COLUMN soumission.points_attribues IS 'Points réellement gagnés (bonus first blood et défi du jour inclus), calculés par trigger';
-COMMENT ON COLUMN challenge.type_acces      IS 'web : accessible en HTTPS via Traefik (V1) ; vpn : nécessite OpenVPN (évolution S6)';
+COMMENT ON COLUMN challenge.type_acces      IS 'web : conteneur HTTPS via Traefik ; fichier : pas de conteneur, fichier à télécharger ; vpn : nécessite OpenVPN (V2)';
+COMMENT ON COLUMN challenge.fichier_url     IS 'Lien du fichier à télécharger pour les défis sans conteneur (Crypto, Forensic)';
 COMMENT ON COLUMN instance.port            IS 'Port publié sur la VM2 (plage 31000+), vers lequel Traefik route le trafic du joueur';
 COMMENT ON COLUMN instance.date_expiration IS 'Timeout : le backend détruit le conteneur une fois cette date passée';
 

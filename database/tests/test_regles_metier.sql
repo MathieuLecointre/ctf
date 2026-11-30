@@ -1,5 +1,5 @@
 -- =============================================================================
---  CTF UPJV — Tests des règles métier (v1.3)
+--  CTF UPJV — Tests des règles métier (v1.4)
 --  Chaque test essaie volontairement de tricher : les lignes ERROR sont ATTENDUES.
 --  Lancer sur une base fraîchement initialisée (après le seed).
 -- =============================================================================
@@ -53,7 +53,7 @@ DELETE FROM soumission WHERE id_soumission=1;
 INSERT INTO ajustement_score(id_utilisateur,id_admin,delta_points,motif)
 SELECT u.id_utilisateur,u.id_utilisateur,1000,'auto-triche' FROM utilisateur u WHERE pseudo='newbie_ctf';
 
-\echo '--- T12 defi statique sans hash de flag (attendu : erreur ck_challenge_flag_requis)'
+\echo '--- T12 defi statique sans hash de flag (attendu : erreur ck_challenge_flag_coherent)'
 INSERT INTO challenge(titre,description,id_categorie,difficulte,points,image_docker) VALUES ('X','x',1,1,10,'x');
 
 \echo '--- T13 email deja pris avec une casse differente (attendu : erreur uq_utilisateur_email)'
@@ -77,6 +77,17 @@ RESET ROLE;
 SELECT mot_de_passe_hash = crypt('Password123!', mot_de_passe_hash) AS mdp_ok, left(mot_de_passe_hash,7) AS prefixe
 FROM utilisateur WHERE pseudo='darkhack3r';
 
-\echo '--- T18 verification d un vrai flag par hash, comme le fera le backend (attendu : t)'
-SELECT flag_hash = encode(sha256(convert_to('CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}','UTF8')),'hex') AS flag_ok
-FROM challenge WHERE titre LIKE 'Path Traversal%';
+\echo '--- T18 verification d un flag statique par hash, comme le fera le backend (attendu : t)'
+SELECT flag_hash = encode(sha256(convert_to('CTF{m3t4d4t4_t3lls_4ll}','UTF8')),'hex') AS flag_ok
+FROM challenge WHERE titre = 'Forensic Basics';
+
+\echo '--- T19 lancement d une instance pour un defi a fichier (attendu : erreur ne se joue pas dans un conteneur)'
+INSERT INTO instance(id_utilisateur,id_challenge,date_expiration)
+SELECT u.id_utilisateur, c.id_challenge, now()+interval '1 hour' FROM utilisateur u, challenge c
+WHERE u.pseudo='newbie_ctf' AND c.titre='Forensic Basics';
+
+\echo '--- T20 flag dynamique sur un defi sans conteneur (attendu : erreur ck_challenge_flag_dynamique)'
+UPDATE challenge SET type_flag='dynamique', flag_hash=NULL WHERE titre='Forensic Basics';
+
+\echo '--- T21 Grafana ne lit plus aucune table, meme categorie (attendu : permission denied)'
+SET ROLE ctf_readonly; SELECT count(*) FROM categorie; RESET ROLE;

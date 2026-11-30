@@ -220,6 +220,10 @@ BEGIN
         RAISE EXCEPTION 'Défi % désactivé : lancement refusé', NEW.id_challenge
               USING ERRCODE = 'P0001', HINT = 'defi_inactif';
     END IF;
+    IF NOT EXISTS (SELECT 1 FROM challenge WHERE id_challenge = NEW.id_challenge AND type_acces = 'web') THEN
+        RAISE EXCEPTION 'Le défi % ne se joue pas dans un conteneur : lancement refusé', NEW.id_challenge
+              USING ERRCODE = 'P0001', HINT = 'pas_de_conteneur';
+    END IF;
 
     PERFORM pg_advisory_xact_lock(4243, NEW.id_utilisateur);
     SELECT COUNT(*) INTO v_actives
