@@ -4,9 +4,28 @@
  * and a resilient offline event simulator (fallback) emitting real-time updates every 8 seconds.
  */
 
+/**
+ * Resolve WebSocket URL dynamically from window.location when VITE_WS_URL is absent or relative
+ */
+function resolveWebSocketUrl() {
+  const envWsUrl = import.meta.env.VITE_WS_URL
+
+  if (envWsUrl && !envWsUrl.startsWith('/')) {
+    return envWsUrl
+  }
+
+  const wsPath = envWsUrl || '/ws'
+  if (typeof window !== 'undefined' && window.location) {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    return `${protocol}//${window.location.host}${wsPath}`
+  }
+
+  return `ws://localhost:8000${wsPath}`
+}
+
 class WebSocketService {
   constructor() {
-    this.url = import.meta.env.VITE_WS_URL || 'ws://localhost:8000/ws'
+    this.url = resolveWebSocketUrl()
     this.socket = null
     this.listeners = new Set()
     this.reconnectInterval = 5000

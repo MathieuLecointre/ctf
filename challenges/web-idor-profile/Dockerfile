@@ -1,6 +1,6 @@
 # ==========================================
 # Prototype pédagogique : ctf/web-idor-profile:1.0
-# Conteneurisation non-root, minimaliste, port 8000
+# Conteneurisation non-root, minimaliste, port 8080 (VM 2 gVisor + cap_drop ALL)
 # ==========================================
 FROM python:3.12-slim
 
@@ -23,6 +23,6 @@ COPY --chown=appuser:appgroup app/ ./app/
 # Bascule sur l'utilisateur non-root avant le lancement
 USER appuser
 
-EXPOSE 8000
+EXPOSE 8080
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8080"]

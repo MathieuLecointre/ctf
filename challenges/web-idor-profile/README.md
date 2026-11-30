@@ -8,8 +8,8 @@ Application web autonome FastAPI servant de support de TP (BUT 3) pour la revue 
 # Construire l'image Docker
 docker build -t ctf/web-idor-profile:1.0 .
 
-# Lancer le conteneur localement (écoute interne sur le port 8000)
-docker run --rm -p 8001:8000 ctf/web-idor-profile:1.0
+# Lancer le conteneur localement (mode durci cap-drop=ALL, écoute interne sur le port 8080)
+docker run --rm --cap-drop=ALL -p 8001:8080 ctf/web-idor-profile:1.0
 ```
 
 L'application est ensuite accessible sur `http://localhost:8001` (healthcheck sur `GET /health`).

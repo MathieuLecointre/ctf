@@ -2,9 +2,13 @@ import axios from 'axios'
 
 /**
  * Base Axios instance configured for CTF UPJV Backend (FastAPI)
+ * Normalizes trailing slashes to avoid double-slash URLs (e.g. /api//challenges)
  */
+const rawBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api'
+const normalizedBaseUrl = rawBaseUrl.replace(/\/+$/, '') || '/api'
+
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000/api',
+  baseURL: normalizedBaseUrl,
   timeout: 5000,
   headers: {
     'Content-Type': 'application/json',

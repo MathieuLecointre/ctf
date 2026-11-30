@@ -10,8 +10,8 @@ COPY package*.json ./
 RUN npm ci
 
 # Injection des variables d'environnement au moment du build Vite
-ARG VITE_API_BASE_URL=https://api.ctf.upjv.local/api
-ARG VITE_WS_URL=wss://api.ctf.upjv.local/ws
+ARG VITE_API_BASE_URL=/api
+ARG VITE_WS_URL=/ws
 
 ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
 ENV VITE_WS_URL=$VITE_WS_URL
@@ -21,9 +21,9 @@ COPY . .
 RUN npm run build
 
 # ==========================================
-# Stage 2 : Serveur Web Production Nginx
+# Stage 2 : Serveur Web Production Nginx (Non-root)
 # ==========================================
-FROM nginx:alpine AS production
+FROM nginxinc/nginx-unprivileged:alpine AS production
 
 # Suppression de la config par défaut et copie de la config SPA CTF UPJV
 COPY nginx.conf /etc/nginx/conf.d/default.conf
@@ -31,6 +31,6 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Copie des fichiers statiques compilés depuis le builder
 COPY --from=builder /app/dist /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]
