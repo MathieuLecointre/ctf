@@ -20,27 +20,30 @@ export const useUserStore = defineStore('user', () => {
   const solvedChallenges = ref([
     {
       id: 'sqli-blind',
-      title: 'SQL Injection — Blind (Boolean & Time-Based)',
-      category: 'Web - Injection',
-      points: 35,
+      title: 'SQL Injection — Blind (Booléenne & Temporelle)',
+      category: 'Web',
+      subcategory: 'Injection',
+      points: 150,
       solvedAt: '20 Nov. 2026 • 14:22',
       badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
     },
     {
       id: 'xss-stored',
-      title: 'XSS Stockée — Cookie Stealing & Session Hijacking',
-      category: 'Web - Client-Side',
-      points: 25,
+      title: 'XSS Stockée — Bot Modérateur & Vol de Cookie',
+      category: 'Web',
+      subcategory: 'Client-Side',
+      points: 100,
       solvedAt: '18 Nov. 2026 • 19:05',
       badgeColor: 'text-blue-400 bg-blue-500/10 border-blue-500/30'
     },
     {
       id: 'idor-profile',
-      title: 'IDOR — Broken Object Level Authorization',
-      category: 'Web - API & Auth',
-      points: 20,
+      title: 'IDOR — API REST Étudiante Non Protégée',
+      category: 'Web',
+      subcategory: 'API & Auth',
+      points: 50,
       solvedAt: '16 Nov. 2026 • 11:47',
-      badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
+      badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/30'
     }
   ])
 
@@ -144,6 +147,7 @@ export const useUserStore = defineStore('user', () => {
         id: challenge.id,
         title: challenge.title,
         category: challenge.category,
+        subcategory: challenge.subcategory,
         points: challenge.points,
         solvedAt: "À l'instant",
         badgeColor: challenge.badgeColor || 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'

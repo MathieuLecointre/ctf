@@ -2,7 +2,7 @@
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
-import { mockChallenges } from '../data/mockChallenges'
+import { sharedChallenges } from '../data/mockChallenges'
 
 const userStore = useUserStore()
 
@@ -11,25 +11,29 @@ onMounted(async () => {
   await userStore.fetchProfile()
 })
 
+// Active challenges only
+const activeChallenges = computed(() => sharedChallenges.value.filter((c) => c.isActive !== false))
+
 // Total available challenges count
-const totalChallengesCount = computed(() => mockChallenges.length)
+const totalChallengesCount = computed(() => activeChallenges.value.length)
 const solvedCount = computed(() => userStore.solvedChallenges.length)
 const completionRate = computed(() => {
   if (!totalChallengesCount.value) return 0
   return Math.round((solvedCount.value / totalChallengesCount.value) * 100)
 })
 
-// Dynamic category progress based on available vs solved challenges
+// Dynamic category progress based on official DB categories
 const categoriesProgress = computed(() => {
   const groups = [
-    { key: 'Web - Injection', label: 'Injections (SQLi & Command Injection)', icon: 'terminal' },
-    { key: 'Web - Client-Side', label: 'Client-Side (XSS Stockée)', icon: 'browser' },
-    { key: 'Web - API & Auth', label: 'API, IDOR & Jetons JWT (RS256→HS256)', icon: 'key' },
-    { key: 'Web - Server-Side', label: 'Server-Side (LFI / Path Traversal & SSRF)', icon: 'server' },
+    { key: 'Web', label: 'Web (HTTPS / Traefik V1)', icon: 'browser', v1Ready: true },
+    { key: 'Réseau', label: 'Réseau (Disponible en V2 — OpenVPN)', icon: 'server', v1Ready: false },
+    { key: 'Crypto', label: 'Crypto (Disponible en V2 — OpenVPN)', icon: 'lock', v1Ready: false },
+    { key: 'Système', label: 'Système (Disponible en V2 — OpenVPN)', icon: 'terminal', v1Ready: false },
+    { key: 'Forensic', label: 'Forensic (Disponible en V2 — OpenVPN)', icon: 'key', v1Ready: false },
   ]
 
   return groups.map((g) => {
-    const totalInCat = mockChallenges.filter((c) => c.category === g.key).length
+    const totalInCat = activeChallenges.value.filter((c) => c.category === g.key).length
     const solvedInCat = userStore.solvedChallenges.filter((c) => c.category === g.key).length
     const percent = totalInCat > 0 ? Math.round((solvedInCat / totalInCat) * 100) : 0
 
@@ -38,7 +42,8 @@ const categoriesProgress = computed(() => {
       total: totalInCat,
       solved: solvedInCat,
       percent,
-      icon: g.icon
+      icon: g.icon,
+      v1Ready: g.v1Ready
     }
   })
 })

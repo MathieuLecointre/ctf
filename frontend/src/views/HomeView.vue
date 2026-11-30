@@ -58,14 +58,19 @@ const categories = [
   }
 ]
 
-// Mock Data for Weekly Leaderboard (5 players matching mockup)
-const leaderboard = [
+// Mock Data for Weekly Leaderboard (5 players matching mockup, dynamic rank #42 unified)
+const leaderboard = computed(() => [
   { rank: '01', username: 'DEADBEEF', score: '1 840', isCurrent: false },
   { rank: '02', username: 'DEADBEEF', score: '1 745', isCurrent: false },
   { rank: '03', username: 'DEADBEEF', score: '1 600', isCurrent: false },
   { rank: '04', username: 'DEADBEEF', score: '1 340', isCurrent: false },
-  { rank: '36', username: 'darkhack3r - VOUS', score: '750', isCurrent: true }
-]
+  {
+    rank: String(userStore.rank || 42).padStart(2, '0'),
+    username: `${userStore.username || 'darkhack3r'} - VOUS`,
+    score: String(userStore.isAuthenticated ? userStore.score : 750),
+    isCurrent: true
+  }
+])
 </script>
 
 <template>

@@ -173,7 +173,7 @@ export const challengeService = {
   },
 
   /**
-   * Admin: Delete a challenge
+   * Admin: Delete a challenge (legacy fallback)
    * Endpoint: DELETE /admin/challenges/${id}
    * @param {string|number} id
    * @returns {Promise<Object>} Deletion result
@@ -185,6 +185,25 @@ export const challengeService = {
     } catch (err) {
       console.warn('[Admin Service / Fallback] Suppression en mode résilient local.')
       return { success: true, id }
+    }
+  },
+
+  /**
+   * Admin: Toggle challenge active/inactive status (never deletes DB history)
+   * Endpoint: PATCH /admin/challenges/${id}/status
+   * @param {string|number} id
+   * @param {boolean} isActive
+   * @returns {Promise<Object>} Updated status
+   */
+  async toggleChallengeStatus(id, isActive) {
+    try {
+      const response = await api.patch(`/admin/challenges/${id}/status`, {
+        is_active: isActive,
+      })
+      return response.data
+    } catch (err) {
+      console.warn('[Admin Service / Fallback] Changement de statut en mode résilient local.')
+      return { id, isActive }
     }
   }
 }

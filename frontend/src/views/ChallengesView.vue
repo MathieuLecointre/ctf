@@ -1,15 +1,15 @@
 <script setup>
 import { ref, computed, onUnmounted } from 'vue'
 import challengeService from '../services/challengeService'
-import { mockChallenges } from '../data/mockChallenges'
+import { sharedChallenges, OFFICIAL_CATEGORIES } from '../data/mockChallenges'
 import { useNotificationStore } from '../stores/notificationStore'
 
 const notifStore = useNotificationStore()
 
 // ==========================================
-// 1. DATA: CHALLENGES CATALOG (100% Web HTTPS)
+// 1. DATA: ACTIVE CHALLENGES CATALOG (100% Web HTTPS V1)
 // ==========================================
-const challenges = ref(mockChallenges)
+const challenges = computed(() => sharedChallenges.value.filter((c) => c.isActive !== false))
 const selectedChallenge = ref(challenges.value[0])
 const selectedCategoryFilter = ref('ALL')
 const flagInput = ref('')
@@ -17,10 +17,7 @@ const flagFeedback = ref({ message: '', type: '' })
 
 const categoriesList = [
   { label: 'Tous', value: 'ALL' },
-  { label: 'Injection', value: 'Web - Injection' },
-  { label: 'Client-Side', value: 'Web - Client-Side' },
-  { label: 'API & Auth', value: 'Web - API & Auth' },
-  { label: 'Server-Side', value: 'Web - Server-Side' }
+  ...OFFICIAL_CATEGORIES.map((c) => ({ label: c, value: c }))
 ]
 
 const filteredChallenges = computed(() => {
@@ -45,7 +42,9 @@ const loadingChallengeIds = ref(new Set())
 const quotaAlertMessage = ref('')
 
 const MAX_DURATION_SECONDS = 10800 // 3 hours ceiling (10800s)
-const INITIAL_DURATION_SECONDS = 3600 // 60 minutes default
+const INITIAL_DURATION_SECONDS = 3600 // 60 minutes default fallback
+
+const getFallbackDurationSeconds = (chal) => ((chal?.timeoutMinutes || 60) * 60)
 
 // Check current challenge instance status
 const isCurrentRunning = computed(() => {
@@ -143,8 +142,9 @@ const startInstance = async () => {
     // Resilient Fallback: backend offline, simulate 3s loading then activate
     console.warn(`[Docker / Fallback] Backend indisponible (${err.message}). Déploiement en mode simulation locale.`)
 
+    const fallbackDuration = getFallbackDurationSeconds(selectedChallenge.value)
     setTimeout(() => {
-      createLocalInstance(chalId, selectedChallenge.value.targetUrl, INITIAL_DURATION_SECONDS)
+      createLocalInstance(chalId, selectedChallenge.value.targetUrl, fallbackDuration)
     }, 3000)
   }
 }
@@ -333,6 +333,7 @@ onUnmounted(() => {
             <!-- Category Badge -->
             <div class="px-3 py-1 rounded bg-[#162545] border border-[#333f59] text-slate-300 uppercase">
               CATÉGORIE : <span class="text-[#7ec8ff] font-bold">{{ selectedChallenge.category }}</span>
+              <span v-if="selectedChallenge.subcategory" class="text-slate-400"> • {{ selectedChallenge.subcategory }}</span>
             </div>
 
             <!-- Difficulty Badge (Yellow Stars) -->
@@ -438,7 +439,7 @@ onUnmounted(() => {
           </div>
 
           <!-- Challenges Grid -->
-          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div v-if="filteredChallenges.length > 0" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div
               v-for="chal in filteredChallenges"
               :key="chal.id"
@@ -463,7 +464,7 @@ onUnmounted(() => {
               <div>
                 <div class="flex items-center justify-between mb-2">
                   <span class="text-[11px] font-mono font-semibold text-slate-400">
-                    {{ chal.category }}
+                    {{ chal.category }}<template v-if="chal.subcategory"> • {{ chal.subcategory }}</template>
                   </span>
                   <span class="text-xs font-mono font-bold text-[#7ec8ff]">
                     {{ chal.points }} pts
@@ -485,6 +486,23 @@ onUnmounted(() => {
                 <span class="text-slate-300">{{ chal.solvedPercent }}% validé</span>
               </div>
             </div>
+          </div>
+
+          <!-- Empty State for Non-V1 Categories (Réseau, Crypto, Système, Forensic) -->
+          <div
+            v-else
+            class="bg-[#162545]/30 border border-dashed border-[#333f59] rounded-xl p-10 text-center space-y-3"
+          >
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[11px] font-mono text-[#7ec8ff] uppercase">
+              <span class="w-2 h-2 rounded-full bg-[#ffcc00]"></span>
+              Roadmap Infrastructure
+            </div>
+            <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
+              Disponible en V2 — OpenVPN
+            </h3>
+            <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
+              La catégorie <strong class="text-slate-200">{{ selectedCategoryFilter }}</strong> nécessite un accès réseau isolé via tunnel OpenVPN, prévu pour la version V2 de la plateforme. En V1, tous les défis actifs sont 100 % Web HTTPS (Traefik).
+            </p>
           </div>
         </div>
       </div>

@@ -1,18 +1,38 @@
+import { ref } from 'vue'
+
+/**
+ * Official Database Categories (V1 + V2 OpenVPN preview)
+ */
+export const OFFICIAL_CATEGORIES = ['Web', 'Réseau', 'Crypto', 'Système', 'Forensic']
+
+/**
+ * Official Scoring Scale by Difficulty (1 to 5 stars)
+ */
+export const POINTS_BY_DIFFICULTY = {
+  1: 50,
+  2: 100,
+  3: 150,
+  4: 200,
+  5: 300
+}
+
 /**
  * Mocked CTF Challenges Data - V1 Official Catalog
  * 100% Web HTTPS via Traefik Reverse Proxy
  * Docker images strictly conforming to the orchestrator whitelist (^ctf/...)
  */
-
 export const mockChallenges = [
   {
     id: 'sqli-blind',
     title: 'SQL Injection — Blind (Booléenne & Temporelle)',
-    category: 'Web - Injection',
+    category: 'Web',
+    subcategory: 'Injection',
     categoryCode: 'WEB',
     author: 'SecurityLab',
-    points: 35,
+    points: 150,
     difficulty: 3,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 64,
     borderAccent: 'border-emerald-500/80',
     badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
@@ -29,11 +49,14 @@ Format du flag attendu : CTF{...}`,
   {
     id: 'xss-stored',
     title: 'XSS Stockée — Bot Modérateur & Vol de Cookie',
-    category: 'Web - Client-Side',
+    category: 'Web',
+    subcategory: 'Client-Side',
     categoryCode: 'WEB',
     author: 'AuditTeam',
-    points: 25,
+    points: 100,
     difficulty: 2,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 71,
     borderAccent: 'border-blue-500/80',
     badgeColor: 'text-blue-400 bg-blue-500/10 border-blue-500/30',
@@ -50,11 +73,14 @@ Format du flag attendu : CTF{...}`,
   {
     id: 'cmdi-converter',
     title: 'Command Injection — Convertisseur d\'Images',
-    category: 'Web - Injection',
+    category: 'Web',
+    subcategory: 'Injection',
     categoryCode: 'WEB',
     author: '0xCyber',
-    points: 40,
+    points: 150,
     difficulty: 3,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 48,
     borderAccent: 'border-emerald-500/80',
     badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30',
@@ -71,11 +97,14 @@ Format du flag attendu : CTF{...}`,
   {
     id: 'lfi-traversal',
     title: 'Path Traversal / LFI — Inclusion de Fichiers',
-    category: 'Web - Server-Side',
+    category: 'Web',
+    subcategory: 'Server-Side',
     categoryCode: 'WEB',
     author: 'SeisSiete',
-    points: 35,
+    points: 150,
     difficulty: 3,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 51,
     borderAccent: 'border-red-500/80',
     badgeColor: 'text-red-400 bg-red-500/10 border-red-500/30',
@@ -92,11 +121,14 @@ Format du flag attendu : CTF{...}`,
   {
     id: 'idor-profile',
     title: 'IDOR — API REST Étudiante Non Protégée',
-    category: 'Web - API & Auth',
+    category: 'Web',
+    subcategory: 'API & Auth',
     categoryCode: 'WEB',
     author: 'Admin',
-    points: 20,
+    points: 50,
     difficulty: 1,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 82,
     borderAccent: 'border-purple-500/80',
     badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
@@ -114,17 +146,20 @@ Format du flag attendu : CTF{...}`,
   {
     id: 'ssrf-metadata',
     title: 'SSRF — Générateur PDF & Métadonnées Cloud',
-    category: 'Web - Server-Side',
+    category: 'Web',
+    subcategory: 'Server-Side',
     categoryCode: 'WEB',
     author: '0xCyber',
-    points: 45,
+    points: 200,
     difficulty: 4,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 37,
     borderAccent: 'border-red-500/80',
     badgeColor: 'text-red-400 bg-red-500/10 border-red-500/30',
     description: `Une fonctionnalité d'export PDF télécharge les ressources web soumises par les utilisateurs pour convertir des rapports HTML. Le serveur applicatif n'applique aucun filtrage sur les adresses IP privées (RFC 1918) ni sur les schémas d'URL internes.
 
-Exploitez cette faille SSRF pour interroger le service de métadonnées interne du cluster (169.254.169.254) et l'API d'administration interne non exposée publiquement.
+Exploitez cette faille SSRF pour interroger le service de métadonnées interne du cluster (169.254.169.254) ainsi que l'API d'administration interne non exposée publiquement.
 
 Format du flag attendu : CTF{...}`,
     targetSubdomain: 'ssrf-metadata-chal',
@@ -135,11 +170,14 @@ Format du flag attendu : CTF{...}`,
   {
     id: 'jwt-bypass',
     title: 'JWT Algorithm Confusion (RS256 → HS256)',
-    category: 'Web - API & Auth',
+    category: 'Web',
+    subcategory: 'API & Auth',
     categoryCode: 'WEB',
     author: 'SecurityLab',
-    points: 50,
+    points: 300,
     difficulty: 5,
+    timeoutMinutes: 60,
+    isActive: true,
     solvedPercent: 24,
     borderAccent: 'border-purple-500/80',
     badgeColor: 'text-purple-400 bg-purple-500/10 border-purple-500/30',
@@ -154,5 +192,10 @@ Format du flag attendu : CTF{...}`,
     flag: 'CTF{jwt_rs256_t0_hs256_k3y_c0nfus10n}'
   }
 ]
+
+/**
+ * Shared reactive catalog state for offline resilience across Player & Admin views
+ */
+export const sharedChallenges = ref([...mockChallenges])
 
 export default mockChallenges

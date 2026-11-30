@@ -1,21 +1,19 @@
 <script setup>
 import { ref, computed } from 'vue'
-import { mockChallenges } from '../data/mockChallenges'
+import { sharedChallenges, OFFICIAL_CATEGORIES, POINTS_BY_DIFFICULTY } from '../data/mockChallenges'
 import challengeService from '../services/challengeService'
 import { useNotificationStore } from '../stores/notificationStore'
 
 const notifStore = useNotificationStore()
 
-// State: Challenges list (reactive local copy for instant CRUD manipulation)
-const challengesList = ref([...mockChallenges])
+// State: Shared reactive challenges list (synchronized with player catalog)
+const challengesList = sharedChallenges
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
 
 // Modal & Form State
 const isModalOpen = ref(false)
 const isEditMode = ref(false)
-const isDeleteConfirmOpen = ref(false)
-const challengeToDelete = ref(null)
 const isSubmitting = ref(false)
 
 const formErrors = ref({})
@@ -23,10 +21,13 @@ const formErrors = ref({})
 const defaultFormData = {
   id: '',
   title: '',
-  category: 'Web - Injection',
+  category: 'Web',
+  subcategory: 'Injection',
   categoryCode: 'WEB',
-  points: 25,
+  points: 100,
   difficulty: 2,
+  timeoutMinutes: 60,
+  isActive: true,
   description: '',
   flag: 'CTF{votre_flag_ici}',
   dockerImage: 'ctf/web-app:1.0',
@@ -35,16 +36,15 @@ const defaultFormData = {
 
 const formData = ref({ ...defaultFormData })
 
-const categories = [
-  'Web - Injection',
-  'Web - Client-Side',
-  'Web - API & Auth',
-  'Web - Server-Side'
-]
+const categories = OFFICIAL_CATEGORIES
+const webSubcategories = ['Injection', 'Client-Side', 'API & Auth', 'Server-Side']
 
 // Docker Whitelist Regex: strictly requires starting with 'ctf/'
 const DOCKER_IMAGE_REGEX = /^ctf\/[a-z0-9\-_]+(:[a-z0-9.\-_]+)?$/
 const FLAG_REGEX = /^CTF\{[A-Za-z0-9_\-!@#$%^&*+=?]+\}$/
+
+// Active count for header display
+const activeCount = computed(() => challengesList.value.filter((c) => c.isActive !== false).length)
 
 // Filtered Challenges List
 const filteredChallenges = computed(() => {
@@ -56,6 +56,11 @@ const filteredChallenges = computed(() => {
     return matchesSearch && matchesCat
   })
 })
+
+// Sync official points scale when difficulty changes
+const onDifficultyChange = () => {
+  formData.value.points = POINTS_BY_DIFFICULTY[formData.value.difficulty] || 100
+}
 
 // Open Modal for Create
 const openCreateModal = () => {
@@ -77,9 +82,12 @@ const openEditModal = (chal) => {
     id: chal.id,
     title: chal.title,
     category: chal.category,
+    subcategory: chal.subcategory || 'Injection',
     categoryCode: chal.categoryCode || 'WEB',
     points: chal.points,
     difficulty: chal.difficulty,
+    timeoutMinutes: chal.timeoutMinutes || 60,
+    isActive: chal.isActive !== false,
     description: chal.description,
     flag: chal.flag || 'CTF{flag_placeholder}',
     dockerImage: chal.dockerImage || `ctf/${chal.id}:1.0`,
@@ -101,8 +109,8 @@ const validateForm = () => {
     errors.description = 'La description technique est requise.'
   }
 
-  if (!formData.value.points || formData.value.points < 5) {
-    errors.points = 'Attribuez au moins 5 points.'
+  if (!formData.value.points || formData.value.points < 50) {
+    errors.points = 'Barème minimum : 50 points.'
   }
 
   // Flag format validation: CTF{...}
@@ -133,6 +141,7 @@ const handleSubmit = async () => {
   try {
     const payload = {
       ...formData.value,
+      categoryCode: formData.value.category.toUpperCase().slice(0, 4),
       targetSubdomain: formData.value.title.toLowerCase().replace(/[^a-z0-9]/g, '-'),
       targetUrl: `https://${Math.random().toString(36).substring(2, 10)}.chal.ctf.upjv.local`,
       borderAccent: 'border-emerald-500/80',
@@ -156,7 +165,7 @@ const handleSubmit = async () => {
     } else {
       // Create
       const created = await challengeService.createChallenge(payload)
-      challengesList.value.unshift(created)
+      challengesList.value.unshift({ ...created, isActive: true })
       notifStore.addNotification({
         id: Date.now(),
         title: 'NOUVEAU DÉFI CRÉÉ',
@@ -180,32 +189,30 @@ const handleSubmit = async () => {
   }
 }
 
-// Delete Confirmation
-const promptDelete = (chal) => {
-  challengeToDelete.value = chal
-  isDeleteConfirmOpen.value = true
-}
-
-const confirmDelete = async () => {
-  if (!challengeToDelete.value) return
-
-  const targetId = challengeToDelete.value.id
-  const targetTitle = challengeToDelete.value.title
-
+// Toggle Active/Inactive status (DB never deletes challenge history)
+const toggleChallengeStatus = async (chal) => {
+  const nextStatus = !(chal.isActive !== false)
   try {
-    await challengeService.deleteChallenge(targetId)
-    challengesList.value = challengesList.value.filter((c) => c.id !== targetId)
+    await challengeService.toggleChallengeStatus(chal.id, nextStatus)
+    chal.isActive = nextStatus
 
     notifStore.addNotification({
       id: Date.now(),
-      title: 'DÉFI SUPPRIMÉ',
-      category: 'FIRST_BLOOD',
-      message: `Le défi "${targetTitle}" a été retiré du catalogue.`,
+      title: nextStatus ? 'DÉFI RÉACTIVÉ' : 'DÉFI DÉSACTIVÉ',
+      category: nextStatus ? 'FLAG_SOLVED' : 'FIRST_BLOOD',
+      message: nextStatus
+        ? `Le défi "${chal.title}" est de nouveau visible dans le catalogue joueur.`
+        : `Le défi "${chal.title}" a été masqué du catalogue joueur (historique conservé).`,
       timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
     })
-  } finally {
-    isDeleteConfirmOpen.value = false
-    challengeToDelete.value = null
+  } catch (err) {
+    notifStore.addNotification({
+      id: Date.now(),
+      title: 'ERREUR STATUT',
+      category: 'FIRST_BLOOD',
+      message: 'Impossible de modifier le statut du défi.',
+      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    })
   }
 }
 </script>
@@ -231,7 +238,7 @@ const confirmDelete = async () => {
           Administration // Catalogue V1 (Web HTTPS)
         </h1>
         <p class="text-xs text-slate-400 font-mono">
-          Gestion du cycle de vie des conteneurs Docker autorisés (whitelist ctf/*) et routage Traefik
+          Gestion du cycle de vie des conteneurs Docker autorisés (whitelist ctf/*) • Historique BD conservé
         </p>
       </div>
 
@@ -273,7 +280,7 @@ const confirmDelete = async () => {
           v-model="selectedCategory"
           class="w-full bg-[#162545]/70 border border-[#333f59] focus:border-[#7ec8ff] text-slate-200 rounded-lg px-3 py-2 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
         >
-          <option value="ALL">Toutes les catégories Web</option>
+          <option value="ALL">Toutes les catégories officielles</option>
           <option v-for="cat in categories" :key="cat" :value="cat">
             {{ cat }}
           </option>
@@ -283,7 +290,7 @@ const confirmDelete = async () => {
       <!-- Stats Pill -->
       <div class="md:col-span-2 text-right">
         <span class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#162545] border border-[#333f59] text-xs font-mono text-slate-300">
-          <span class="text-[#7ec8ff] font-bold">{{ filteredChallenges.length }}</span> défis
+          <span class="text-emerald-400 font-bold">{{ activeCount }}</span> / {{ challengesList.length }} actifs
         </span>
       </div>
     </div>
@@ -304,7 +311,7 @@ const confirmDelete = async () => {
             <tr class="border-b border-[#333f59] text-xs font-bold uppercase tracking-wider text-slate-400 bg-[#0a1a2f]/60">
               <th class="py-3.5 px-4">Titre du Défi</th>
               <th class="py-3.5 px-4">Catégorie</th>
-              <th class="py-3.5 px-4 text-center">Difficulté</th>
+              <th class="py-3.5 px-4 text-center">Statut</th>
               <th class="py-3.5 px-4 text-center">Points</th>
               <th class="py-3.5 px-4">Image Docker (VM 2)</th>
               <th class="py-3.5 px-4 text-right">Actions</th>
@@ -314,7 +321,10 @@ const confirmDelete = async () => {
             <tr
               v-for="chal in filteredChallenges"
               :key="chal.id"
-              class="hover:bg-[#162545]/70 transition-colors"
+              :class="[
+                chal.isActive === false ? 'opacity-60 bg-[#0a1a2f]/40' : 'hover:bg-[#162545]/70',
+                'transition-colors'
+              ]"
             >
               <!-- Title & ID -->
               <td class="py-3.5 px-4">
@@ -322,23 +332,32 @@ const confirmDelete = async () => {
                   {{ chal.title }}
                 </div>
                 <div class="text-[10px] font-mono text-slate-500">
-                  ID: {{ chal.id }}
+                  ID: {{ chal.id }} • Timeout: {{ chal.timeoutMinutes || 60 }} min
                 </div>
               </td>
 
-              <!-- Category -->
+              <!-- Category & Subcategory -->
               <td class="py-3.5 px-4">
                 <span class="px-2 py-0.5 rounded border text-[11px] font-mono" :class="chal.badgeColor || 'text-blue-400 bg-blue-500/10 border-blue-500/30'">
-                  {{ chal.category }}
+                  {{ chal.category }}<template v-if="chal.subcategory"> • {{ chal.subcategory }}</template>
                 </span>
               </td>
 
-              <!-- Difficulty -->
-              <td class="py-3.5 px-4 text-center text-[#ffcc00] font-mono text-xs font-bold">
-                <span class="tracking-widest">
-                  <template v-for="star in 5" :key="star">
-                    {{ star <= chal.difficulty ? '★' : '☆' }}
-                  </template>
+              <!-- Active / Inactive Status Badge -->
+              <td class="py-3.5 px-4 text-center">
+                <span
+                  v-if="chal.isActive !== false"
+                  class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 font-mono text-[10px] font-bold uppercase"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+                  ACTIF
+                </span>
+                <span
+                  v-else
+                  class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#ff3e3e]/15 border border-[#ff3e3e]/40 text-[#ff3e3e] font-mono text-[10px] font-bold uppercase"
+                >
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#ff3e3e]"></span>
+                  DÉSACTIVÉ
                 </span>
               </td>
 
@@ -357,7 +376,7 @@ const confirmDelete = async () => {
                 </div>
               </td>
 
-              <!-- Actions (Edit & Delete) -->
+              <!-- Actions (Edit & Toggle Status) -->
               <td class="py-3.5 px-4 text-right">
                 <div class="flex items-center justify-end gap-2 font-rajdhani text-xs font-bold uppercase">
                   <!-- Edit Button -->
@@ -370,14 +389,19 @@ const confirmDelete = async () => {
                     Éditer
                   </button>
 
-                  <!-- Delete Button -->
+                  <!-- Toggle Active / Disabled Button -->
                   <button
                     type="button"
-                    class="px-2.5 py-1 rounded border border-[#ff3e3e]/40 bg-[#ff3e3e]/10 hover:bg-[#ff3e3e]/20 text-[#ff3e3e] transition-all cursor-pointer"
-                    title="Supprimer ce défi"
-                    @click="promptDelete(chal)"
+                    :class="[
+                      chal.isActive !== false
+                        ? 'border-[#ff3e3e]/40 bg-[#ff3e3e]/10 hover:bg-[#ff3e3e]/20 text-[#ff3e3e]'
+                        : 'border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400',
+                      'px-2.5 py-1 rounded border transition-all cursor-pointer min-w-[92px]'
+                    ]"
+                    :title="chal.isActive !== false ? 'Désactiver ce défi du catalogue joueur' : 'Réactiver ce défi'"
+                    @click="toggleChallengeStatus(chal)"
                   >
-                    Supprimer
+                    {{ chal.isActive !== false ? 'Désactiver' : 'Réactiver' }}
                   </button>
                 </div>
               </td>
@@ -385,7 +409,12 @@ const confirmDelete = async () => {
 
             <tr v-if="filteredChallenges.length === 0">
               <td colspan="6" class="py-12 text-center text-slate-500 font-mono text-xs">
-                Aucun défi ne correspond aux critères de recherche.
+                <template v-if="selectedCategory !== 'ALL' && selectedCategory !== 'Web'">
+                  Disponible en V2 — OpenVPN (aucun défi {{ selectedCategory }} actif en V1).
+                </template>
+                <template v-else>
+                  Aucun défi ne correspond aux critères de recherche.
+                </template>
               </td>
             </tr>
           </tbody>
@@ -447,54 +476,84 @@ const confirmDelete = async () => {
               </span>
             </div>
 
-            <div class="space-y-1">
-              <label class="block text-slate-300 uppercase tracking-wider font-bold">
-                Catégorie Web *
-              </label>
-              <select
-                v-model="formData.category"
-                class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
-              >
-                <option v-for="cat in categories" :key="cat" :value="cat">
-                  {{ cat }}
-                </option>
-              </select>
+            <div class="grid grid-cols-2 gap-2">
+              <div class="space-y-1">
+                <label class="block text-slate-300 uppercase tracking-wider font-bold">
+                  Catégorie BD *
+                </label>
+                <select
+                  v-model="formData.category"
+                  class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white px-2.5 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+                >
+                  <option v-for="cat in categories" :key="cat" :value="cat">
+                    {{ cat }}
+                  </option>
+                </select>
+              </div>
+              <div class="space-y-1">
+                <label class="block text-slate-300 uppercase tracking-wider font-bold">
+                  Sous-catégorie
+                </label>
+                <select
+                  v-model="formData.subcategory"
+                  class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white px-2.5 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+                >
+                  <option v-for="sub in webSubcategories" :key="sub" :value="sub">
+                    {{ sub }}
+                  </option>
+                </select>
+              </div>
             </div>
           </div>
 
-          <!-- Row 2: Difficulty & Points -->
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <!-- Row 2: Difficulty, Points (Official Scale) & Timeout -->
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div class="space-y-1">
               <label class="block text-slate-300 uppercase tracking-wider font-bold">
-                Difficulté (1 à 5 étoiles)
+                Difficulté (1 à 5)
               </label>
               <select
                 v-model.number="formData.difficulty"
                 class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-[#ffcc00] font-bold px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+                @change="onDifficultyChange"
               >
-                <option :value="1">★☆☆☆☆ (1 - Débutant)</option>
-                <option :value="2">★★☆☆☆ (2 - Facile)</option>
-                <option :value="3">★★★☆☆ (3 - Intermédiaire)</option>
-                <option :value="4">★★★★☆ (4 - Avancé)</option>
-                <option :value="5">★★★★★ (5 - Expert)</option>
+                <option :value="1">★☆☆☆☆ (50 pts)</option>
+                <option :value="2">★★☆☆☆ (100 pts)</option>
+                <option :value="3">★★★☆☆ (150 pts)</option>
+                <option :value="4">★★★★☆ (200 pts)</option>
+                <option :value="5">★★★★★ (300 pts)</option>
               </select>
             </div>
 
             <div class="space-y-1">
               <label class="block text-slate-300 uppercase tracking-wider font-bold">
-                Points attribués *
+                Points (Barème BD) *
               </label>
               <input
                 v-model.number="formData.points"
                 type="number"
-                min="5"
+                min="50"
                 max="500"
-                step="5"
+                step="50"
                 class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
               />
               <span v-if="formErrors.points" class="text-[#ff3e3e] text-[10px]">
                 {{ formErrors.points }}
               </span>
+            </div>
+
+            <div class="space-y-1">
+              <label class="block text-slate-300 uppercase tracking-wider font-bold">
+                Timeout (min)
+              </label>
+              <input
+                v-model.number="formData.timeoutMinutes"
+                type="number"
+                min="15"
+                max="180"
+                step="15"
+                class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white px-3 py-2 rounded-lg focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+              />
             </div>
           </div>
 
@@ -584,49 +643,6 @@ const confirmDelete = async () => {
             </button>
           </div>
         </form>
-      </div>
-    </div>
-
-    <!-- ========================================== -->
-    <!-- 5. MODAL CONFIRMATION SUPPRESSION          -->
-    <!-- ========================================== -->
-    <div
-      v-if="isDeleteConfirmOpen"
-      class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm"
-    >
-      <div class="relative w-full max-w-md bg-[#162545] border-2 border-[#ff3e3e] rounded-2xl p-6 shadow-2xl space-y-4 font-inter text-center">
-        <div class="w-12 h-12 rounded-full bg-[#ff3e3e]/20 border border-[#ff3e3e]/50 flex items-center justify-center mx-auto text-[#ff3e3e]">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-          </svg>
-        </div>
-
-        <h3 class="text-lg font-black uppercase text-white font-inter">
-          Confirmer la suppression
-        </h3>
-
-        <p class="text-xs text-slate-300 font-mono">
-          Êtes-vous sûr de vouloir supprimer définitivement le défi
-          <span class="text-[#ff3e3e] font-bold">"{{ challengeToDelete?.title }}"</span> ?
-          Cette action désinstanciera les conteneurs associés.
-        </p>
-
-        <div class="flex items-center justify-center gap-3 pt-3 font-rajdhani font-bold text-xs uppercase tracking-wider">
-          <button
-            type="button"
-            class="px-4 py-2 rounded-lg border border-[#333f59] bg-[#0a1a2f] text-slate-300 hover:text-white transition-colors cursor-pointer"
-            @click="isDeleteConfirmOpen = false"
-          >
-            Annuler
-          </button>
-          <button
-            type="button"
-            class="px-5 py-2 rounded-lg bg-[#ff3e3e] hover:bg-[#ff3e3e]/90 text-white transition-colors cursor-pointer shadow-lg shadow-[#ff3e3e]/30"
-            @click="confirmDelete"
-          >
-            Supprimer Définitivement
-          </button>
-        </div>
       </div>
     </div>
   </div>
