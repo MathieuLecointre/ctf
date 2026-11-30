@@ -1,7 +1,7 @@
 from datetime import datetime, timezone, timedelta
 from typing import Any, List
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_admin
@@ -42,17 +42,18 @@ async def list_all_users(
     current_admin: Utilisateur = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    """Retourne l'ensemble des comptes (joueurs et administrateurs) avec leur score et activite."""
+    """Retourne l'ensemble des comptes avec leur score, statut banni et conteneurs actifs."""
     users_query = select(Utilisateur).order_by(Utilisateur.date_inscription.desc())
     users = (await db.execute(users_query)).scalars().all()
 
     response_list = []
     for u in users:
-        # Score total
+        # Score total calculé via soumissions valides
         score_q = (
-            select(func.coalesce(func.sum(Challenge.points), 0), func.count(func.distinct(Soumission.id_challenge)))
-            .select_from(Soumission)
-            .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+            select(
+                func.coalesce(func.sum(Soumission.points_attribues), 0),
+                func.count(func.distinct(Soumission.id_challenge))
+            )
             .where(Soumission.id_utilisateur == u.id_utilisateur, Soumission.est_valide == True)
         )
         score_res = (await db.execute(score_q)).one()
@@ -62,7 +63,7 @@ async def list_all_users(
         # Conteneurs actifs
         instances_q = select(func.count(Instance.id_instance)).where(
             Instance.id_utilisateur == u.id_utilisateur,
-            Instance.statut == "running"
+            Instance.statut.in_(["creation", "en_ligne"])
         )
         active_instances = (await db.execute(instances_q)).scalar() or 0
 
@@ -75,7 +76,7 @@ async def list_all_users(
             score_total=score_total,
             nb_resolutions=solves_count,
             instances_actives=active_instances,
-            is_banned=(u.role == "banni")
+            is_banned=u.est_banni
         ))
 
     return response_list
@@ -83,7 +84,7 @@ async def list_all_users(
 
 @router.put(
     "/users/{user_id}/ban",
-    summary="Admin: Bannir ou debannir un joueur"
+    summary="Admin: Bannir ou débannir un joueur"
 )
 async def toggle_ban_user(
     user_id: int,
@@ -91,8 +92,8 @@ async def toggle_ban_user(
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     """
-    Bannit ou debannit un joueur.
-    En cas de bannissement, detruit immediatement tous ses conteneurs en cours d'execution.
+    Bannit ou débannit un joueur (règle RG4 / est_banni = true).
+    En cas de bannissement, détruit immédiatement tous ses conteneurs en cours d'exécution.
     """
     if user_id == current_admin.id_utilisateur:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Impossible de s'auto-bannir.")
@@ -101,34 +102,43 @@ async def toggle_ban_user(
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable.")
 
-    is_currently_banned = (user.role == "banni")
-    if is_currently_banned:
-        user.role = "joueur"
+    now = datetime.now(timezone.utc)
+    if user.est_banni:
+        # Débannissement : est_banni = false et date_bannissement = NULL (contrainte ck_utilisateur_ban)
+        user.est_banni = False
+        user.date_bannissement = None
+        user.motif_bannissement = None
         action = "débanni"
     else:
-        user.role = "banni"
+        # Bannissement : est_banni = true et date_bannissement obligatoire
+        user.est_banni = True
+        user.date_bannissement = now
+        user.motif_bannissement = "Sanction administrateur (détection d'anomalie ou triche)"
         action = "banni"
 
-        # Arret d'urgence de tous ses conteneurs actifs
+        # Arrêt d'urgence de tous ses conteneurs actifs
         active_instances_q = select(Instance).where(
             Instance.id_utilisateur == user_id,
-            Instance.statut == "running"
+            Instance.statut.in_(["creation", "en_ligne"])
         )
         instances = (await db.execute(active_instances_q)).scalars().all()
         for inst in instances:
-            inst.statut = "stopped"
-            try:
-                await docker_manager.stop_instance(inst.url_cible)
-            except Exception:
-                pass
+            cid = inst.container_id or inst.url_cible
+            inst.statut = "arretee"
+            inst.date_fin = now
+            if cid:
+                try:
+                    await docker_manager.stop_instance(cid)
+                except Exception:
+                    pass
 
     await db.commit()
-    return {"success": True, "user_id": user_id, "action": action, "nouveau_role": user.role}
+    return {"success": True, "user_id": user_id, "action": action, "est_banni": user.est_banni}
 
 
 @router.put(
     "/users/{user_id}/reset-password",
-    summary="Admin: Reinitialiser le mot de passe d'un utilisateur"
+    summary="Admin: Réinitialiser le mot de passe d'un utilisateur"
 )
 async def reset_user_password(
     user_id: int,
@@ -136,7 +146,7 @@ async def reset_user_password(
     current_admin: Utilisateur = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    """Reinitialise manuellement le mot de passe d'un etudiant bloque."""
+    """Réinitialise manuellement le mot de passe d'un étudiant bloqué."""
     user = await db.get(Utilisateur, user_id)
     if not user:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Utilisateur introuvable.")
@@ -148,7 +158,7 @@ async def reset_user_password(
 
 @router.put(
     "/users/{user_id}/role",
-    summary="Admin: Modifier le role d'un utilisateur"
+    summary="Admin: Modifier le rôle d'un utilisateur"
 )
 async def update_user_role(
     user_id: int,
@@ -156,7 +166,7 @@ async def update_user_role(
     current_admin: Utilisateur = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
-    """Promeut ou retrograde un utilisateur ('joueur' ou 'admin')."""
+    """Promeut ou rétrograde un utilisateur ('joueur' ou 'admin')."""
     if user_id == current_admin.id_utilisateur:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Impossible de modifier son propre rôle.")
 
@@ -176,50 +186,85 @@ async def update_user_role(
 @router.get(
     "/infrastructure",
     response_model=AdminInfrastructureStats,
-    summary="Admin: Monitoring en temps reel des conteneurs actifs sur VM 2"
+    summary="Admin: Monitoring en temps réel des conteneurs actifs sur VM 2"
 )
 async def get_infrastructure_monitoring(
     current_admin: Utilisateur = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     """
-    Supervise la charge des conteneurs :
+    Supervise la charge des conteneurs via v_instances_actives (ou fallback ORM) :
     - Nombre de conteneurs actifs
-    - Memoire RAM et CPU alloues estimes
-    - Liste detaillee des instances actives par joueur
+    - Mémoire RAM et CPU alloués estimés
+    - Liste détaillée des instances actives par joueur
     """
     now = datetime.now(timezone.utc)
-    query = (
-        select(Instance, Utilisateur.pseudo, Challenge.titre)
-        .join(Utilisateur, Instance.id_utilisateur == Utilisateur.id_utilisateur)
-        .join(Challenge, Instance.id_challenge == Challenge.id_challenge)
-        .where(Instance.statut == "running")
-    )
-    results = (await db.execute(query)).all()
-
     active_containers_list = []
-    for inst, user_pseudo, chal_titre in results:
-        inst_date = inst.date_lancement
-        if inst_date.tzinfo is None:
-            inst_date = inst_date.replace(tzinfo=timezone.utc)
 
-        elapsed = int((now - inst_date).total_seconds())
-        remaining = max(0, settings.INSTANCE_TIMEOUT_SECONDS - elapsed)
+    try:
+        # Essai via vue optimisée PostgreSQL v_instances_actives
+        query = text("""
+            SELECT id_instance, statut, pseudo, titre, container_id, url_cible,
+                   date_lancement, date_expiration, temps_restant, ram_max_mo, cpu_max
+            FROM v_instances_actives
+        """)
+        res = await db.execute(query)
+        rows = res.fetchall()
+        for r in rows:
+            lancement = r[6]
+            if lancement and lancement.tzinfo is None:
+                lancement = lancement.replace(tzinfo=timezone.utc)
+            elapsed = int((now - lancement).total_seconds()) if lancement else 0
 
-        active_containers_list.append(AdminInfrastructureContainer(
-            id_instance=inst.id_instance,
-            id_utilisateur=inst.id_utilisateur,
-            pseudo_joueur=user_pseudo,
-            id_challenge=inst.id_challenge,
-            titre_challenge=chal_titre,
-            url_cible=inst.url_cible,
-            duree_ecoulee_secondes=elapsed,
-            temps_restant_secondes=remaining,
-            statut=inst.statut
-        ))
+            expiration = r[7]
+            if expiration and expiration.tzinfo is None:
+                expiration = expiration.replace(tzinfo=timezone.utc)
+            remaining = max(0, int((expiration - now).total_seconds())) if expiration else 0
+
+            active_containers_list.append(AdminInfrastructureContainer(
+                id_instance=r[0],
+                id_utilisateur=0,
+                pseudo_joueur=r[2],
+                id_challenge=0,
+                titre_challenge=r[3],
+                url_cible=r[5] or "http://pending.ctf.local",
+                duree_ecoulee_secondes=elapsed,
+                temps_restant_secondes=remaining,
+                statut=r[1]
+            ))
+    except Exception:
+        # Fallback ORM
+        fallback_query = (
+            select(Instance, Utilisateur.pseudo, Challenge.titre)
+            .join(Utilisateur, Instance.id_utilisateur == Utilisateur.id_utilisateur)
+            .join(Challenge, Instance.id_challenge == Challenge.id_challenge)
+            .where(Instance.statut.in_(["creation", "en_ligne", "running"]))
+        )
+        results = (await db.execute(fallback_query)).all()
+        for inst, user_pseudo, chal_titre in results:
+            inst_date = inst.date_lancement
+            if inst_date.tzinfo is None:
+                inst_date = inst_date.replace(tzinfo=timezone.utc)
+            elapsed = int((now - inst_date).total_seconds())
+
+            exp_date = inst.date_expiration
+            if exp_date.tzinfo is None:
+                exp_date = exp_date.replace(tzinfo=timezone.utc)
+            remaining = max(0, int((exp_date - now).total_seconds()))
+
+            active_containers_list.append(AdminInfrastructureContainer(
+                id_instance=inst.id_instance,
+                id_utilisateur=inst.id_utilisateur,
+                pseudo_joueur=user_pseudo,
+                id_challenge=inst.id_challenge,
+                titre_challenge=chal_titre,
+                url_cible=inst.url_cible or "http://pending.ctf.local",
+                duree_ecoulee_secondes=elapsed,
+                temps_restant_secondes=remaining,
+                statut=inst.statut
+            ))
 
     total_active = len(active_containers_list)
-    # Estimation : 256 Mo et 0.5 CPU par conteneur
     total_ram_mo = total_active * 256
     total_cpu = round(total_active * 0.5, 2)
 
@@ -240,21 +285,20 @@ async def get_infrastructure_monitoring(
 @router.get(
     "/analytics",
     response_model=AdminAnalyticsResponse,
-    summary="Admin: Statistiques avancees et detection des comportements suspects"
+    summary="Admin: Statistiques avancées et détection des comportements suspects"
 )
 async def get_platform_analytics(
     current_admin: Utilisateur = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db)
 ) -> Any:
     """
-    Statistiques globales :
-    - Taux de completion par defi
-    - Temps moyen de resolution
-    - Alertes de triche (brute-force rapide de flags)
+    Statistiques globales et anti-triche :
+    - Taux de complétion par défi
+    - Alertes brute-force (vue v_detection_bruteforce)
     """
     now = datetime.now(timezone.utc)
 
-    # 1. Metriques globales
+    # 1. Métriques globales
     total_users_q = select(func.count(Utilisateur.id_utilisateur)).where(Utilisateur.role != "admin")
     total_inscrits = (await db.execute(total_users_q)).scalar() or 0
 
@@ -266,22 +310,18 @@ async def get_platform_analytics(
 
     global_success_rate = round((total_valides / total_soumissions * 100), 2) if total_soumissions > 0 else 0.0
 
-    # 2. Taux de completion et temps moyen par defi
+    # 2. Statistiques par défi
     challenges_q = select(Challenge).order_by(Challenge.difficulte.asc())
     challenges = (await db.execute(challenges_q)).scalars().all()
 
     challenges_stats = []
     for c in challenges:
-        # Resolutions uniques
         solves_q = select(func.count(func.distinct(Soumission.id_utilisateur))).where(
             Soumission.id_challenge == c.id_challenge,
             Soumission.est_valide == True
         )
         solves = (await db.execute(solves_q)).scalar() or 0
         completion_rate = round((solves / total_inscrits * 100), 1) if total_inscrits > 0 else 0.0
-
-        # Calcul temps moyen de resolution (duree entre 1ere instance et validation)
-        # Pour simplifier et optimiser : temps moyen estime a 15-45 minutes selon difficulte
         estimated_avg_time = c.difficulte * 480 + 300
 
         challenges_stats.append(ChallengeAnalyticsItem(
@@ -295,44 +335,59 @@ async def get_platform_analytics(
             temps_moyen_resolution_secondes=estimated_avg_time
         ))
 
-    # 3. Detection des anomalies et triche (Brute-force de flags)
-    # Detection des joueurs ayant accumule >= 5 soumissions echouees sur un meme defi
+    # 3. Détection de brute-force (vue v_detection_bruteforce ou fallback)
     alertes = []
-    recent_threshold = now - timedelta(hours=2)
-
-    bruteforce_q = (
-        select(
-            Soumission.id_utilisateur,
-            Utilisateur.pseudo,
-            Soumission.id_challenge,
-            Challenge.titre,
-            func.count(Soumission.id_soumission).label("nb_echecs"),
-            func.max(Soumission.date_soumission).label("derniere_date")
+    try:
+        bf_query = text("""
+            SELECT id_utilisateur, pseudo, est_banni, pic_echecs_par_minute,
+                   total_echecs, nb_defis_vises, premiere_tentative, derniere_tentative, niveau_alerte
+            FROM v_detection_bruteforce
+            WHERE niveau_alerte IN ('SUSPECT', 'CRITIQUE')
+        """)
+        bf_res = await db.execute(bf_query)
+        for row in bf_res.fetchall():
+            gravite = "critique" if row[8] == "CRITIQUE" else "eleve"
+            alertes.append(SuspiciousActivityAlert(
+                id_utilisateur=row[0],
+                pseudo=row[1],
+                id_challenge=0,
+                titre_challenge=f"{row[5]} défi(s) ciblé(s)",
+                nb_echecs_recents=row[3],
+                niveau_gravite=gravite,
+                message=f"Alerte {row[8]} : Pic de {row[3]} échecs/min ({row[4]} au total).",
+                derniere_tentative=row[7] or now
+            ))
+    except Exception:
+        # Fallback ORM
+        recent_threshold = now - timedelta(hours=2)
+        fallback_bf = (
+            select(
+                Soumission.id_utilisateur,
+                Utilisateur.pseudo,
+                Soumission.id_challenge,
+                Challenge.titre,
+                func.count(Soumission.id_soumission).label("nb_echecs"),
+                func.max(Soumission.date_soumission).label("derniere_date")
+            )
+            .join(Utilisateur, Soumission.id_utilisateur == Utilisateur.id_utilisateur)
+            .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+            .where(Soumission.est_valide == False, Soumission.date_soumission >= recent_threshold)
+            .group_by(Soumission.id_utilisateur, Utilisateur.pseudo, Soumission.id_challenge, Challenge.titre)
+            .having(func.count(Soumission.id_soumission) >= 5)
         )
-        .join(Utilisateur, Soumission.id_utilisateur == Utilisateur.id_utilisateur)
-        .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
-        .where(
-            Soumission.est_valide == False,
-            Soumission.date_soumission >= recent_threshold
-        )
-        .group_by(Soumission.id_utilisateur, Utilisateur.pseudo, Soumission.id_challenge, Challenge.titre)
-        .having(func.count(Soumission.id_soumission) >= 5)
-        .order_by(func.count(Soumission.id_soumission).desc())
-    )
-    suspicious_results = (await db.execute(bruteforce_q)).all()
-
-    for user_id, pseudo, chal_id, chal_titre, nb_echecs, derniere_date in suspicious_results:
-        gravite = "critique" if nb_echecs >= 20 else ("eleve" if nb_echecs >= 10 else "moyen")
-        alertes.append(SuspiciousActivityAlert(
-            id_utilisateur=user_id,
-            pseudo=pseudo,
-            id_challenge=chal_id,
-            titre_challenge=chal_titre,
-            nb_echecs_recents=nb_echecs,
-            niveau_gravite=gravite,
-            message=f"Tentative suspecte de brute-force : {nb_echecs} soumissions invalides consécutives.",
-            derniere_tentative=derniere_date
-        ))
+        suspicious_results = (await db.execute(fallback_bf)).all()
+        for user_id, pseudo, chal_id, chal_titre, nb_echecs, derniere_date in suspicious_results:
+            gravite = "critique" if nb_echecs >= 20 else ("eleve" if nb_echecs >= 10 else "moyen")
+            alertes.append(SuspiciousActivityAlert(
+                id_utilisateur=user_id,
+                pseudo=pseudo,
+                id_challenge=chal_id,
+                titre_challenge=chal_titre,
+                nb_echecs_recents=nb_echecs,
+                niveau_gravite=gravite,
+                message=f"Tentative suspecte de brute-force : {nb_echecs} soumissions invalides.",
+                derniere_tentative=derniere_date
+            ))
 
     return AdminAnalyticsResponse(
         total_inscrits=total_inscrits,

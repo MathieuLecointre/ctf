@@ -70,8 +70,22 @@ class UserResponse(UserBase):
     role: str
     date_inscription: datetime
     score: int = 0
+    est_banni: bool = False
+    is_banned: bool = False
+    bio: Optional[str] = None
+    avatar_url: Optional[str] = None
+    github_url: Optional[str] = None
+    discord_pseudo: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def sync_banned_fields(self):
+        if self.est_banni and not self.is_banned:
+            self.is_banned = self.est_banni
+        elif self.is_banned and not self.est_banni:
+            self.est_banni = self.is_banned
+        return self
 
 
 class Token(BaseModel):
@@ -171,12 +185,17 @@ class ChallengeBase(BaseModel):
     categorie: str
     difficulte: int
     points: int
+    type_acces: str = "web"
+    type_flag: str = "statique"
+    fichier_url: Optional[str] = None
 
 
 class ChallengePublic(ChallengeBase):
     """Schema destine aux joueurs (masque le flag et l'image Docker)."""
     id_challenge: int
     est_resolu: bool = False
+    est_actif: bool = True
+    nb_resolus: int = 0
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -184,8 +203,13 @@ class ChallengePublic(ChallengeBase):
 class ChallengeAdmin(ChallengeBase):
     """Schema complet reserve au back-office administrateur."""
     id_challenge: int
-    flag_attendu: str
-    image_docker: str
+    flag_hash: Optional[str] = None
+    image_docker: Optional[str] = None
+    port_interne: int = 80
+    duree_instance_min: int = 60
+    ram_max_mo: int = 256
+    cpu_max: float = 0.50
+    est_actif: bool = True
 
     model_config = ConfigDict(from_attributes=True)
 
@@ -280,8 +304,11 @@ class InstanceResponse(BaseModel):
     id_instance: int
     id_utilisateur: int
     id_challenge: int
-    url_cible: str
+    url_cible: Optional[str] = None
+    container_id: Optional[str] = None
+    port: Optional[int] = None
     date_lancement: datetime
+    date_expiration: Optional[datetime] = None
     statut: str
     temps_restant_secondes: Optional[int] = None
 

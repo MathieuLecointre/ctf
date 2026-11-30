@@ -99,16 +99,18 @@ async def login_json(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Mise à jour date_derniere_connexion
+    user.date_derniere_connexion = datetime.now(timezone.utc)
+    await db.commit()
+
     access_token = create_access_token(
         subject=user.id_utilisateur,
         role=user.role
     )
 
-    # Calcul du score actuel pour enrichir le profil renvoye au front
+    # Calcul du score actuel (points attribués avec bonus)
     query_score = (
-        select(func.coalesce(func.sum(Challenge.points), 0))
-        .select_from(Soumission)
-        .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+        select(func.coalesce(func.sum(Soumission.points_attribues), 0))
         .where(
             Soumission.id_utilisateur == user.id_utilisateur,
             Soumission.est_valide == True
@@ -129,6 +131,8 @@ async def login_json(
             "email": user.email,
             "role": user.role,
             "score": user_score,
+            "est_banni": user.est_banni,
+            "is_banned": user.est_banni,
             "joined_at": user.date_inscription.strftime("%d %B %Y") if user.date_inscription else "15 Octobre 2026"
         }
     )
@@ -161,16 +165,18 @@ async def login_oauth(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    # Mise à jour date_derniere_connexion
+    user.date_derniere_connexion = datetime.now(timezone.utc)
+    await db.commit()
+
     access_token = create_access_token(
         subject=user.id_utilisateur,
         role=user.role
     )
 
-    # Calcul du score actuel pour enrichir le profil renvoye au front
+    # Calcul du score actuel (points attribués avec bonus)
     query_score = (
-        select(func.coalesce(func.sum(Challenge.points), 0))
-        .select_from(Soumission)
-        .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+        select(func.coalesce(func.sum(Soumission.points_attribues), 0))
         .where(
             Soumission.id_utilisateur == user.id_utilisateur,
             Soumission.est_valide == True
@@ -191,6 +197,8 @@ async def login_oauth(
             "email": user.email,
             "role": user.role,
             "score": user_score,
+            "est_banni": user.est_banni,
+            "is_banned": user.est_banni,
             "joined_at": user.date_inscription.strftime("%d %B %Y") if user.date_inscription else "15 Octobre 2026"
         }
     )
@@ -209,11 +217,9 @@ async def read_current_user_profile(
     Retourne les informations du profil utilisateur ainsi que son score calcule
     a partir des defis resolus de maniere unique.
     """
-    # Calcul du score : somme des points des challenges resolus avec succes (distincts)
+    # Calcul du score : somme des points attribués (First Blood inclus)
     query_score = (
-        select(func.coalesce(func.sum(Challenge.points), 0))
-        .select_from(Soumission)
-        .join(Challenge, Soumission.id_challenge == Challenge.id_challenge)
+        select(func.coalesce(func.sum(Soumission.points_attribues), 0))
         .where(
             Soumission.id_utilisateur == current_user.id_utilisateur,
             Soumission.est_valide == True
@@ -228,5 +234,11 @@ async def read_current_user_profile(
         email=current_user.email,
         role=current_user.role,
         date_inscription=current_user.date_inscription or datetime.now(timezone.utc),
-        score=user_score
+        score=user_score,
+        est_banni=current_user.est_banni,
+        is_banned=current_user.est_banni,
+        bio=current_user.bio,
+        avatar_url=current_user.avatar_url,
+        github_url=current_user.github_url,
+        discord_pseudo=current_user.discord_pseudo
     )
