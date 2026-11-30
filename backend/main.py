@@ -89,10 +89,11 @@ for prefix in ["/api", settings.API_V1_STR]:
     app.include_router(routes_admin.router, prefix=prefix)
 
 
-# WebSocket pour le Scoreboard temps reel
+# WebSocket pour le Scoreboard temps reel et notifications (accessible sur /ws et /ws/scoreboard)
+@app.websocket("/ws")
 @app.websocket("/ws/scoreboard")
 async def websocket_scoreboard_endpoint(websocket: WebSocket):
-    """Endpoint WebSocket utilise par le composant Scoreboard du Frontend Vue 3."""
+    """Endpoint WebSocket utilise par wsService.js et ScoreboardView.vue."""
     await scoreboard_ws_manager.connect(websocket)
     try:
         while True:

@@ -302,12 +302,15 @@ async def submit_challenge_flag(
 
     await db.commit()
 
-    # 8. Notification en temps reel du Scoreboard
+    # 8. Notification en temps reel du Scoreboard et des toasts Vue 3
     try:
-        await scoreboard_ws_manager.notify_score_update([
-            {"user": current_user.pseudo, "challenge": challenge.titre, "points": points_awarded}
-        ])
-    except Exception:
+        await scoreboard_ws_manager.notify_flag_solved(
+            username=current_user.pseudo,
+            challenge_title=challenge.titre,
+            points=points_awarded,
+            is_first_blood=is_first_blood
+        )
+    except Exception as ws_err:
         pass
 
     return {

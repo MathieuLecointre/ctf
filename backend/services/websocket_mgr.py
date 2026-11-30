@@ -1,6 +1,8 @@
 import asyncio
+from datetime import datetime
 import json
 import logging
+import time
 from typing import Dict, List, Optional
 from fastapi import WebSocket
 import redis.asyncio as aioredis
@@ -57,6 +59,53 @@ class ConnectionManager:
             "data": scoreboard_data
         }
         await self.broadcast_json(message)
+
+    async def notify_flag_solved(
+        self,
+        username: str,
+        challenge_title: str,
+        points: int,
+        is_first_blood: bool = False
+    ):
+        """
+        Diffuse les evenements en temps reel conformes a wsService.js de Mathieu :
+        1. NOTIFICATION (Toast de notification live pour tous les connectes)
+        2. SCORE_UPDATE (Mise a jour instantanee du score du joueur)
+        """
+        now_str = datetime.now().strftime("%H:%M:%S")
+
+        # 1. Evenement NOTIFICATION
+        notif_cat = "FIRST_BLOOD" if is_first_blood else "FLAG_SOLVED"
+        notif_title = "🩸 FIRST BLOOD !" if is_first_blood else "FLAG VALIDÉ"
+        notif_msg = (
+            f'{username} vient de débloquer le premier sang sur "{challenge_title}" (+{points} pts) !'
+            if is_first_blood
+            else f'{username} a résolu "{challenge_title}" (+{points} pts).'
+        )
+
+        await self.broadcast_json({
+            "type": "NOTIFICATION",
+            "data": {
+                "id": int(time.time() * 1000),
+                "category": notif_cat,
+                "title": notif_title,
+                "message": notif_msg,
+                "player": username,
+                "challenge": challenge_title,
+                "timestamp": now_str
+            }
+        })
+
+        # 2. Evenement SCORE_UPDATE
+        await self.broadcast_json({
+            "type": "SCORE_UPDATE",
+            "data": {
+                "username": username,
+                "pointsAdded": points,
+                "challengeTitle": challenge_title,
+                "timestamp": "À l'instant"
+            }
+        })
 
 
 # Singleton
