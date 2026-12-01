@@ -1,18 +1,22 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+# Création d'un groupe et d'un utilisateur système sans privilèges (appuser)
+RUN addgroup --system appgroup && \
+    adduser --system --ingroup appgroup --no-create-home appuser
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY --chown=appuser:appgroup . .
+RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod 755 /app/entrypoint.sh
 
-# Initialisation de la base SQLite interne
-RUN python init_db.py
+USER appuser
 
-EXPOSE 80
+EXPOSE 8080
 
-CMD ["gunicorn", "-b", "0.0.0.0:80", "app:app", "--workers", "2", "--timeout", "30"]
+CMD ["/app/entrypoint.sh"]

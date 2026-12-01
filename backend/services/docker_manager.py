@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from typing import Any, Dict, Optional
 import httpx
 
@@ -47,16 +48,39 @@ class DockerManager:
                 raise DockerManagerError(f"Connexion Docker locale echouee: {e}")
         return self._docker_client
 
+    def validate_mtls_config(self) -> None:
+        """
+        Vérifie qu'en mode 'remote', tous les certificats mTLS sont configurés et présents.
+        Refuse de démarrer ou de contacter l'orchestrateur sans vérification CA (jamais verify=False).
+        """
+        if self.mode != "remote":
+            return
+
+        required = {
+            "ORCHESTRATOR_CA_CERT": settings.ORCHESTRATOR_CA_CERT,
+            "ORCHESTRATOR_CLIENT_CERT": settings.ORCHESTRATOR_CLIENT_CERT,
+            "ORCHESTRATOR_CLIENT_KEY": settings.ORCHESTRATOR_CLIENT_KEY,
+        }
+        missing = [k for k, v in required.items() if not v]
+        if missing:
+            raise DockerManagerError(
+                f"Configuration mTLS incomplète en mode remote (variables manquantes: {', '.join(missing)})"
+            )
+
+        missing_files = [f"{k}={v}" for k, v in required.items() if not os.path.isfile(str(v))]
+        if missing_files:
+            raise DockerManagerError(
+                f"Fichiers mTLS introuvables sur le disque : {', '.join(missing_files)}"
+            )
+
     def _get_mtls_client(self) -> httpx.AsyncClient:
         """
-        Configure un client HTTPX avec mTLS pour communiquer avec la VM 2.
-        Valide avec les fichiers fournis par Hamza (ca.crt, client.crt, client.key).
+        Configure un client HTTPX avec mTLS strict pour communiquer avec la VM 2.
         """
-        cert = None
-        if settings.ORCHESTRATOR_CLIENT_CERT and settings.ORCHESTRATOR_CLIENT_KEY:
-            cert = (settings.ORCHESTRATOR_CLIENT_CERT, settings.ORCHESTRATOR_CLIENT_KEY)
+        self.validate_mtls_config()
 
-        verify = settings.ORCHESTRATOR_CA_CERT if settings.ORCHESTRATOR_CA_CERT else False
+        cert = (settings.ORCHESTRATOR_CLIENT_CERT, settings.ORCHESTRATOR_CLIENT_KEY)
+        verify = settings.ORCHESTRATOR_CA_CERT
 
         headers = {}
         if settings.ORCHESTRATOR_API_KEY:
@@ -103,12 +127,11 @@ class DockerManager:
         ttl_minutes: int = 60,
         port_interne: int = 8080
     ) -> Dict[str, Any]:
-        """Envoie l'ordre d'instanciation a la VM 2 via mTLS."""
+        """Envoie l'ordre d'instanciation a la VM 2 via mTLS (VM2 résout l'image via challenges.yml)."""
         payload = {
             "id_utilisateur": id_utilisateur,
             "id_challenge": id_challenge,
-            "image_docker": image_docker,
-            "flag": flag,
+            "flag": flag or "CTF{local_dev_placeholder_flag}",
             "ttl_minutes": ttl_minutes,
             "port_interne": port_interne,
         }
@@ -123,6 +146,21 @@ class DockerManager:
         except httpx.RequestError as exc:
             logger.error(f"Echec de communication mTLS avec VM 2 : {exc}")
             raise InstanceCreationError(f"Orchestrateur distant inaccessible: {exc}")
+
+    async def extend_instance(self, container_id: str, minutes: int = 30) -> bool:
+        """Prolonge la durée de vie côté orchestrateur VM 2 (si mode remote)."""
+        if self.mode != "remote" or not container_id:
+            return True
+        try:
+            async with self._get_mtls_client() as client:
+                response = await client.post(
+                    f"/instances/{container_id}/extend",
+                    json={"minutes": minutes}
+                )
+                return response.status_code == 200
+        except Exception as e:
+            logger.warning(f"Erreur prolongation distante de {container_id}: {e}")
+            return False
 
     async def _start_local_instance(
         self,

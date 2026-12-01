@@ -1,20 +1,25 @@
-FROM python:3.11-slim
+FROM python:3.12-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
 
 WORKDIR /app
 
-ENV PYTHONDONTWRITEBYTECODE=1
-ENV PYTHONUNBUFFERED=1
+# Création d'un groupe et d'un utilisateur système sans privilèges (appuser)
+RUN addgroup --system appgroup && \
+    adduser --system --ingroup appgroup --no-create-home appuser
+
+# Lien symbolique /flag.txt -> /tmp/flag.txt (écrit au runtime par appuser même en read_only=True)
+RUN ln -s /tmp/flag.txt /flag.txt
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY . .
+COPY --chown=appuser:appgroup . .
+RUN sed -i 's/\r$//' /app/entrypoint.sh && chmod 755 /app/entrypoint.sh
 
-# Création du flag secret dans /etc/passwd et dans /flag.txt
-ARG FLAG="CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}"
-RUN echo "ctf_admin:x:1001:1001:${FLAG}:/home/ctf_admin:/bin/bash" >> /etc/passwd && \
-    echo "${FLAG}" > /flag.txt && chmod 444 /flag.txt
+USER appuser
 
-EXPOSE 80
+EXPOSE 8080
 
-CMD ["gunicorn", "-b", "0.0.0.0:80", "app:app", "--workers", "2", "--timeout", "30"]
+CMD ["/app/entrypoint.sh"]

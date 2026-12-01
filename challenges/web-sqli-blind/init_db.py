@@ -1,8 +1,10 @@
 import os
 import sqlite3
 
-DB_PATH = os.path.join(os.path.dirname(__file__), "database.db")
-DEFAULT_FLAG = "CTF{bl1nd_sql1_b00l34n_3xf1ltr4t10n}"
+DEFAULT_DB = "/tmp/database.db" if os.name != "nt" else os.path.join(os.path.dirname(__file__), "database.db")
+DB_PATH = os.environ.get("DB_PATH", DEFAULT_DB)
+DEFAULT_FLAG = "CTF{local_dev_placeholder_flag}"
+
 
 def init_database():
     flag = os.environ.get("FLAG", DEFAULT_FLAG)
@@ -44,7 +46,7 @@ def init_database():
 
     conn.commit()
     conn.close()
-    print(f"Database initialized at {DB_PATH} with flag: {flag[:4]}***")
+
 
 if __name__ == "__main__":
     init_database()

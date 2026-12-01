@@ -1,0 +1,83 @@
+# ==============================================================================
+# Catalogue strict des défis autorisés sur VM 2 (id_challenge -> configuration)
+# L'orchestrateur refuse tout défi absent de ce fichier et n'effectue JAMAIS
+# de docker pull depuis internet (les images doivent être buildées localement).
+# ==============================================================================
+
+challenges:
+  1:
+    slug: web-sqli-blind
+    image: ctf/web-sqli-blind:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  2:
+    slug: web-xss-stored
+    image: ctf/web-xss-stored:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  3:
+    slug: web-cmdi-converter
+    image: ctf/web-cmdi-converter:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  4:
+    slug: web-lfi-traversal
+    image: ctf/web-lfi-traversal:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  5:
+    slug: web-idor-profile
+    image: ctf/web-idor-profile:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  6:
+    slug: web-ssrf-metadata
+    image: ctf/web-ssrf-metadata:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  7:
+    slug: web-jwt-bypass
+    image: ctf/web-jwt-bypass:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
