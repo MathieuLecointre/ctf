@@ -62,7 +62,13 @@ def rate_limit(
                 identifier = f"user_{payload.get('sub')}"
 
         if not identifier:
-            client_ip = request.client.host if request.client else "unknown_client"
+            xff = request.headers.get("X-Forwarded-For")
+            if xff:
+                client_ip = xff.split(",")[0].strip()
+            elif request.client:
+                client_ip = request.client.host
+            else:
+                client_ip = "unknown_client"
             identifier = f"ip_{client_ip}"
 
         key = f"ctf:rate_limit:{action}:{identifier}"

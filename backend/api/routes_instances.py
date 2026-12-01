@@ -143,9 +143,18 @@ async def start_challenge_instance(
             ttl_minutes=duree_min,
             port_interne=challenge.port_interne or 8080
         )
-        url_cible = docker_res.get("target_url") or docker_res.get("url_cible") or f"http://{temp_instance.id_instance}.chal.ctf.local"
         container_id = docker_res.get("container_id")
         port_vm2 = docker_res.get("port") or (31000 + (temp_instance.id_instance % 900))
+
+        if settings.ORCHESTRATOR_MODE == "remote":
+            # En production/2 VMs, le joueur passe par Traefik HTTPS (jamais par l'IP tunnel 10.10.10.2)
+            url_cible = f"{settings.TRAEFIK_INSTANCE_SCHEME}://{temp_instance.id_instance}.{settings.INSTANCE_BASE_DOMAIN}"
+        else:
+            url_cible = (
+                docker_res.get("target_url")
+                or docker_res.get("url_cible")
+                or f"http://{temp_instance.id_instance}.{settings.INSTANCE_BASE_DOMAIN}"
+            )
 
         temp_instance.url_cible = url_cible
         temp_instance.container_id = container_id

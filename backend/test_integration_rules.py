@@ -90,16 +90,18 @@ def test_models_and_statuses():
 
 def test_fastapi_routes():
     print("[*] 4. Test du chargement de l'application FastAPI et de ses routes...")
-    # Récupération de tous les chemins d'URL exposés dans OpenAPI
     openapi_schema = app.openapi()
     paths = list(openapi_schema.get("paths", {}).keys())
     assert "/health" in paths
+    assert "/api/health" in paths
     assert "/api/auth/login" in paths or "/auth/login" in paths
     assert "/api/challenges" in paths or "/challenges" in paths
     assert "/api/scoreboard" in paths or "/scoreboard" in paths
     assert "/api/admin/users" in paths or "/admin/users" in paths
     assert "/api/admin/infrastructure" in paths or "/admin/infrastructure" in paths
-    print(f"  ✅ FastAPI OpenAPI validé avec {len(paths)} endpoints distincts.")
+    all_route_paths = [getattr(r, "path", None) for r in app.routes]
+    assert "/internal/traefik" in all_route_paths, "/internal/traefik route missing"
+    print(f"  ✅ FastAPI OpenAPI validé avec {len(paths)} endpoints distincts (+ /internal/traefik).")
 
 
 def test_mtls_strict_validation():
@@ -122,6 +124,57 @@ def test_mtls_strict_validation():
     print("  ✅ Refus strict si certificats mTLS absents validé.")
 
 
+def test_default_secrets_rejected_in_prod():
+    print("[*] 6. Test refus de démarrage avec secrets par défaut en production...")
+    from backend.core.config import Settings
+    prod_default = Settings(ENVIRONMENT="production", DEBUG=False)
+    try:
+        prod_default.validate_production_secrets()
+        assert False, "Default secrets should be rejected in production"
+    except RuntimeError as e:
+        assert "JWT_SECRET_KEY" in str(e) and "FLAG_SECRET" in str(e)
+
+    prod_valid = Settings(
+        ENVIRONMENT="production",
+        DEBUG=False,
+        JWT_SECRET_KEY="a8f29e0c1b7d4a5f6c3e2d1b0a9f8e7d6c5b4a3f",
+        FLAG_SECRET="9f8e7d6c5b4a3f2e1d0c9b8a7f6e5d4c3b2a1f0e",
+    )
+    prod_valid.validate_production_secrets()
+
+    cors_parsed = Settings.parse_cors_origins("https://ctf.10-1-136-58.nip.io, http://localhost:5173")
+    assert cors_parsed == ["https://ctf.10-1-136-58.nip.io", "http://localhost:5173"]
+    print("  ✅ Refus secrets par défaut et parsing CORS validés.")
+
+
+def test_traefik_provider_config():
+    print("[*] 7. Test génération JSON du HTTP Provider /internal/traefik...")
+    from backend.main import build_traefik_dynamic_config
+    now = datetime.now(timezone.utc)
+    inst = Instance(
+        id_utilisateur=1,
+        id_challenge=5,
+        port=31001,
+        statut="en_ligne",
+        date_expiration=now + timedelta(minutes=30),
+    )
+    inst.id_instance = 42
+
+    cfg = build_traefik_dynamic_config([inst])
+    assert "http" in cfg
+    routers = cfg["http"]["routers"]
+    services = cfg["http"]["services"]
+    assert "chal-42" in routers
+    assert routers["chal-42"]["rule"] == f"Host(`42.{settings.INSTANCE_BASE_DOMAIN}`)"
+    assert routers["chal-42"]["entryPoints"] == [settings.TRAEFIK_ENTRYPOINT]
+    assert "tls" in routers["chal-42"]
+    assert services["svc-chal-42"]["loadBalancer"]["servers"][0]["url"] == f"http://{settings.VM2_WIREGUARD_IP}:31001"
+
+    empty_cfg = build_traefik_dynamic_config([])
+    assert empty_cfg == {"http": {"routers": {}, "services": {}}}
+    print("  ✅ Configuration dynamique /internal/traefik validée.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DU BACKEND (ALIGNEMENT POSTGRESQL 16 & CONTRATS)")
@@ -131,6 +184,8 @@ if __name__ == "__main__":
     test_models_and_statuses()
     test_fastapi_routes()
     test_mtls_strict_validation()
+    test_default_secrets_rejected_in_prod()
+    test_traefik_provider_config()
     print("=" * 60)
     print("🏆 TOUS LES TESTS D'INTÉGRATION BACKEND ONT RÉUSSI !")
     print("=" * 60)
