@@ -1,10 +1,11 @@
 # Défi CTF : Command Injection — Image Processing Service
 
 * **Catégorie** : Web - Injection
-* **Difficulté** : Intermédiaire (2 / 5)
-* **Points** : 30 pts
+* **Difficulté** : Intermédiaire (3 / 5)
+* **Points** : 150 pts
 * **Image Docker** : `ctf/web-cmdi-converter:1.0`
-* **Flag attendu** : `CTF{c0mm4nd_1nj3ct10n_3x3c_sh3ll}`
+* **Port interne** : `8080` (non-root)
+* **Flag** : Dynamique (injecté via la variable d'environnement `FLAG` dans `/flag.txt` au démarrage)
 
 ---
 
@@ -19,7 +20,7 @@ cmd = f"echo Processing {filename} -resize {dimensions} -quality {quality}"
 subprocess.run(cmd, shell=True, capture_output=True, text=True)
 ```
 
-Un attaquant peut injecter des métacaractères shell (`;`, `&&`, `|`, `` ` `` ou `$()`) pour exécuter des commandes arbitraires sous l'identité du processus web.
+Un attaquant peut injecter des métacaractères shell (`;`, `&&`, `|`, `` ` `` ou `$()`) pour exécuter des commandes arbitraires sous l'identité du processus web (`appuser`).
 
 ## 3. Méthodologie d'Exploitation
 1. Découverte de l'entrée vulnérable : champ `dimensions`.
@@ -30,7 +31,7 @@ Un attaquant peut injecter des métacaractères shell (`;`, `&&`, `|`, `` ` `` o
 3. La commande `cat /flag.txt` est exécutée et son contenu est renvoyé dans le journal de sortie du formulaire.
 4. Exécution du script automatisé `solution.py` :
    ```bash
-   python solution.py http://localhost:80
+   python solution.py http://localhost:8080
    ```
 
 ## 4. Remédiation

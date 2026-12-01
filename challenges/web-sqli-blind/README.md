@@ -2,9 +2,10 @@
 
 * **Catégorie** : Web - Injection
 * **Difficulté** : Intermédiaire (3 / 5)
-* **Points** : 35 pts
+* **Points** : 150 pts
 * **Image Docker** : `ctf/web-sqli-blind:1.0`
-* **Flag attendu** : `CTF{bl1nd_sql1_b00l34n_3xf1ltr4t10n}`
+* **Port interne** : `8080` (non-root)
+* **Flag** : Dynamique (injecté via la variable d'environnement `FLAG` au démarrage du conteneur)
 
 ---
 
@@ -30,7 +31,7 @@ Comme aucune erreur SQL détaillée n'est retournée, l'injection doit être exp
    ```
 3. Exécution du script automatisé `solution.py` :
    ```bash
-   python solution.py http://localhost:80
+   python solution.py http://localhost:8080
    ```
 
 ## 4. Remédiation

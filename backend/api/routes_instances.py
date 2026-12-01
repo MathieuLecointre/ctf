@@ -281,6 +281,10 @@ async def extend_instance_duration(
             detail="Plafond de 3 heures atteint (contrainte base ck_instance_duree_max)."
         )
 
+    # Synchronisation de la prolongation côté VM2 (si mode remote)
+    if instance.container_id:
+        await docker_manager.extend_instance(instance.container_id, minutes=30)
+
     remaining = max(0, int((nouvelle_expiration - now).total_seconds()))
     return {
         "status": "extended",

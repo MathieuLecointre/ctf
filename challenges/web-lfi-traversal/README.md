@@ -1,10 +1,11 @@
 # Défi CTF : Path Traversal & Arbitrary File Read
 
 * **Catégorie** : Web - Server-Side
-* **Difficulté** : Débutant (1 / 5)
-* **Points** : 15 pts
+* **Difficulté** : Intermédiaire (3 / 5)
+* **Points** : 150 pts
 * **Image Docker** : `ctf/web-lfi-traversal:1.0`
-* **Flag attendu** : `CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}`
+* **Port interne** : `8080` (non-root)
+* **Flag** : Dynamique (injecté via la variable d'environnement `FLAG` dans `/flag.txt` au démarrage)
 
 ---
 
@@ -20,18 +21,17 @@ with open(target_path, "r") as f:
     content = f.read()
 ```
 
-Un attaquant peut injecter des séquences de remontée d'arborescence (`../`) pour lire n'importe quel fichier sur le système d'exploitation du serveur.
+Un attaquant peut injecter des séquences de remontée d'arborescence (`../`) pour lire des fichiers système (`/etc/passwd`) ou sensibles (`/flag.txt`, `/tmp/flag.txt`).
 
 ## 3. Méthodologie d'Exploitation
 1. Découverte du paramètre vulnérable : `/api/view?file=guide_s5.txt`.
-2. Injection de la séquence de traversée pour lire `/etc/passwd` :
+2. Injection de la séquence de traversée pour lire `/flag.txt` :
    ```
-   /api/view?file=../../../../etc/passwd
+   /api/view?file=../../../../flag.txt
    ```
-3. Le flag se trouve dans le champ GECOS de l'utilisateur `ctf_admin`, ou directement dans `/flag.txt`.
-4. Exécution du script automatisé `solution.py` :
+3. Exécution du script automatisé `solution.py` :
    ```bash
-   python solution.py http://localhost:80
+   python solution.py http://localhost:8080
    ```
 
 ## 4. Remédiation

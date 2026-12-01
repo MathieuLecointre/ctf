@@ -27,11 +27,16 @@ logger = logging.getLogger("ctf.backend")
 async def lifespan(app: FastAPI):
     """
     Gestionnaire du cycle de vie de l'application FastAPI.
-    Demarre le worker de nettoyage d'instances et libere les ressources a l'arret.
+    Valide la config mTLS en mode remote, demarre le worker de nettoyage et libere les ressources.
     """
     logger.info("Demarrage de l'API CTF Platform...")
-    # Lancement du worker d'arriere-plan pour detruire les conteneurs apres 60 min (CdC 3.4)
-    cleanup_task = asyncio.create_task(cleanup_worker_loop(interval_seconds=60))
+    if settings.ORCHESTRATOR_MODE == "remote":
+        from backend.services.docker_manager import docker_manager
+        docker_manager.validate_mtls_config()
+        logger.info(f"Configuration mTLS validee pour {settings.ORCHESTRATOR_URL}")
+
+    # Lancement du worker d'arriere-plan pour detruire les conteneurs expires
+    cleanup_task = asyncio.create_task(cleanup_worker_loop(interval_seconds=45))
 
     yield
 

@@ -101,6 +101,27 @@ def test_fastapi_routes():
     assert "/api/admin/infrastructure" in paths or "/admin/infrastructure" in paths
     print(f"  ✅ FastAPI OpenAPI validé avec {len(paths)} endpoints distincts.")
 
+
+def test_mtls_strict_validation():
+    print("[*] 5. Test validation mTLS stricte en mode remote...")
+    from backend.services.docker_manager import DockerManager, DockerManagerError
+    dm = DockerManager()
+    old_mode = dm.mode
+    old_ca = settings.ORCHESTRATOR_CA_CERT
+    dm.mode = "remote"
+    settings.ORCHESTRATOR_CA_CERT = None
+    try:
+        try:
+            dm.validate_mtls_config()
+            assert False, "Remote mode without CA cert must fail"
+        except DockerManagerError:
+            pass
+    finally:
+        dm.mode = old_mode
+        settings.ORCHESTRATOR_CA_CERT = old_ca
+    print("  ✅ Refus strict si certificats mTLS absents validé.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DU BACKEND (ALIGNEMENT POSTGRESQL 16 & CONTRATS)")
@@ -109,6 +130,7 @@ if __name__ == "__main__":
     test_static_flags()
     test_models_and_statuses()
     test_fastapi_routes()
+    test_mtls_strict_validation()
     print("=" * 60)
     print("🏆 TOUS LES TESTS D'INTÉGRATION BACKEND ONT RÉUSSI !")
     print("=" * 60)

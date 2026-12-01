@@ -8,11 +8,15 @@ from flask import Flask, render_template, request, jsonify, make_response
 import requests
 
 app = Flask(__name__)
-DB_PATH = os.path.join(os.path.dirname(__file__), "feedback.db")
-DEFAULT_FLAG = "CTF{st0r3d_xss_c00k13_h1j4ck_succ3ss}"
-FLAG = os.environ.get("FLAG", DEFAULT_FLAG)
+DEFAULT_DB = "/tmp/feedback.db" if os.name != "nt" else os.path.join(os.path.dirname(__file__), "feedback.db")
+DB_PATH = os.environ.get("DB_PATH", DEFAULT_DB)
+DEFAULT_FLAG = "CTF{local_dev_placeholder_flag}"
 
-# Initialisation de la base SQLite
+
+def get_flag() -> str:
+    return os.environ.get("FLAG", DEFAULT_FLAG)
+
+
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     c = conn.cursor()
@@ -36,7 +40,6 @@ def init_db():
             received_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
-    # Insérer quelques commentaires initiaux légitimes
     c.execute("SELECT count(*) FROM comments")
     if c.fetchone()[0] == 0:
         c.executemany("INSERT INTO comments (author, content) VALUES (?, ?)", [
@@ -47,12 +50,16 @@ def init_db():
     conn.commit()
     conn.close()
 
-init_db()
+
+if not os.path.exists(DB_PATH):
+    init_db()
+
 
 def get_db():
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
+
 
 # -------------------------------------------------------------
 # SIMULATEUR DU BOT MODÉRATEUR (ADMIN BOT)
@@ -62,7 +69,7 @@ def bot_visit_comment(comment_id: int):
     Simule la visite du modérateur qui possède le cookie secret ADMIN_TOKEN.
     Le bot inspecte le commentaire signalé et exécute les requêtes induites par le code JS injecté.
     """
-    time.sleep(0.1) # Léger délai de prise en charge par le modérateur
+    time.sleep(0.1)
     conn = get_db()
     c = conn.cursor()
     c.execute("SELECT content FROM comments WHERE id = ?", (comment_id,))
@@ -73,15 +80,9 @@ def bot_visit_comment(comment_id: int):
         return
 
     content = row["content"]
-    admin_cookie = f"ADMIN_TOKEN={FLAG}; session_role=super_admin; path=/"
+    admin_cookie = f"ADMIN_TOKEN={get_flag()}; session_role=super_admin; path=/"
 
-    # Détection de motifs XSS typiques (fetch, Image, sendBeacon, XMLHttpRequest, location, etc.)
-    # Ex: fetch('/api/webhook?c=' + document.cookie)
-    # Ex: <img src="x" onerror="fetch('/api/webhook?c=' + document.cookie)">
-    # Ex: document.location='/api/webhook?c=' + document.cookie
     urls_to_trigger = []
-
-    # Recherche d'URL dans les fonctions fetch(...) ou .src = ... ou location = ...
     patterns = [
         r'''(?:fetch|location\.href|location|window\.open)\s*\(\s*['"]([^'"]+)['"]\s*\+?\s*(?:document\.cookie)?''',
         r'''(?:fetch|location\.href|location|window\.open)\s*\(\s*`([^`]+)`''',
@@ -96,13 +97,10 @@ def bot_visit_comment(comment_id: int):
             if isinstance(m, str) and ("/api/webhook" in m or "webhook" in m or "http" in m):
                 urls_to_trigger.append(m)
 
-    # Si le payload mentionne document.cookie et /api/webhook ou webhook
     if "document.cookie" in content or "cookie" in content.lower():
-        # Extrait l'URL cible
         target_match = re.search(r'''['"](/api/webhook\?[^'"]*)['"]''', content)
         if target_match:
             base_target = target_match.group(1)
-            # Remplacement ou ajout du cookie
             if "=" in base_target:
                 url_complete = base_target.split("=")[0] + "=" + urllib.parse.quote(admin_cookie)
             else:
@@ -111,11 +109,9 @@ def bot_visit_comment(comment_id: int):
         elif "/api/webhook" in content:
             urls_to_trigger.append(f"/api/webhook?cookie={urllib.parse.quote(admin_cookie)}")
 
-    # Exécution des requêtes par le bot avec ses cookies admin
     for url in set(urls_to_trigger):
-        full_url = url if url.startswith("http") else f"http://127.0.0.1:80{url}"
-        
-        # Si c'est le webhook local interne (/api/webhook), on enregistre directement l'accès
+        full_url = url if url.startswith("http") else f"http://127.0.0.1:8080{url}"
+
         if "/api/webhook" in url:
             try:
                 parsed = urllib.parse.urlparse(url)
@@ -134,7 +130,7 @@ def bot_visit_comment(comment_id: int):
                 ))
                 conn.commit()
                 conn.close()
-            except Exception as e:
+            except Exception:
                 pass
 
         try:
@@ -149,17 +145,19 @@ def bot_visit_comment(comment_id: int):
         except Exception:
             pass
 
+
 @app.route("/")
 def index():
     resp = make_response(render_template("index.html"))
-    # Le joueur anonyme a un cookie standard
     if not request.cookies.get("session_role"):
         resp.set_cookie("session_role", "guest_student")
     return resp
 
+
 @app.route("/health")
 def health():
     return jsonify({"status": "healthy", "service": "Campus Feedback Portal"})
+
 
 @app.route("/api/comments", methods=["GET"])
 def get_comments():
@@ -171,10 +169,11 @@ def get_comments():
     return jsonify([{
         "id": r["id"],
         "author": r["author"],
-        "content": r["content"], # Rendu brut côté front -> vulnérabilité XSS
+        "content": r["content"],
         "created_at": r["created_at"],
         "reported": bool(r["reported"])
     } for r in rows])
+
 
 @app.route("/api/comments", methods=["POST"])
 def post_comment():
@@ -192,12 +191,12 @@ def post_comment():
     conn.commit()
     conn.close()
 
-    # Déclenchement automatique de la visite du modérateur
     t = threading.Thread(target=bot_visit_comment, args=(comment_id,))
     t.daemon = True
     t.start()
 
     return jsonify({"success": True, "message": "Commentaire soumis ! Le modérateur l'examine.", "id": comment_id})
+
 
 @app.route("/api/report", methods=["POST"])
 def report_comment():
@@ -218,12 +217,10 @@ def report_comment():
 
     return jsonify({"success": True, "message": "Commentaire signalé. Le modérateur est en cours de consultation."})
 
-# -------------------------------------------------------------
-# WEBHOOK D'ÉCOUTE ET D'EXFILTRATION (IN-APP CATCHER)
-# -------------------------------------------------------------
+
 @app.route("/api/webhook", methods=["GET", "POST"])
 def webhook():
-    """Point d'écoute où les étudiants peuvent exfiltrer des cookies ou requêtes."""
+    """Point d'écoute interne où les étudiants peuvent exfiltrer des cookies ou requêtes."""
     conn = get_db()
     c = conn.cursor()
     c.execute("""
@@ -239,6 +236,7 @@ def webhook():
     conn.commit()
     conn.close()
     return jsonify({"status": "received", "timestamp": time.time()})
+
 
 @app.route("/api/webhook/logs", methods=["GET"])
 def get_webhook_logs():
@@ -257,6 +255,7 @@ def get_webhook_logs():
         "received_at": r["received_at"]
     } for r in rows])
 
+
 @app.route("/api/webhook/clear", methods=["POST"])
 def clear_webhook_logs():
     conn = get_db()
@@ -266,5 +265,6 @@ def clear_webhook_logs():
     conn.close()
     return jsonify({"success": True, "message": "Journal du webhook vidé."})
 
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=80, debug=False)
+    app.run(host="0.0.0.0", port=8080, debug=False)

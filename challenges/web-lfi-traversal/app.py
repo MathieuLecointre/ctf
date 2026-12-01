@@ -1,62 +1,37 @@
 import os
-from flask import Flask, render_template, request, jsonify, send_file, Response
+from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
-DEFAULT_FLAG = "CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}"
-FLAG = os.environ.get("FLAG", DEFAULT_FLAG)
+DEFAULT_FLAG = "CTF{local_dev_placeholder_flag}"
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DOCS_DIR = os.path.join(BASE_DIR, "documents")
-os.makedirs(DOCS_DIR, exist_ok=True)
-
-# Création des documents légitimes
-docs = {
-    "guide_s5.txt": "Bienvenue en Semestre 5 BUT Informatique.\nParcours RACA (Développement) et RACD (Données).\nConsultez vos plannings sur l'ENT.",
-    "reglement_interieur.txt": "Règlement des études et des examens - Université de Picardie Jules Verne.\nArticle 1 : La présence aux TD/TP est obligatoire.\nArticle 2 : Tout plagiat ou fraude entraîne la saisine du conseil de discipline.",
-    "contact_scolarite.txt": "Secrétariat Pédagogique UPJV :\nEmail : scolarite-info@u-picardie.fr\nTéléphone : 03 22 82 72 00\nBâtiment Sciences & Technologies."
-}
-
-for name, text in docs.items():
-    path = os.path.join(DOCS_DIR, name)
-    if not os.path.exists(path):
-        with open(path, "w", encoding="utf-8") as f:
-            f.write(text)
-
-# Création d'un faux etc/passwd et flag.txt localement pour les tests
 LOCAL_ETC = os.path.join(BASE_DIR, "fake_system", "etc")
-os.makedirs(LOCAL_ETC, exist_ok=True)
-fake_passwd = f"""root:x:0:0:root:/root:/bin/bash
-daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
-bin:x:2:2:bin:/bin:/usr/sbin/nologin
-sys:x:3:3:sys:/dev:/usr/sbin/nologin
-ctf_admin:x:1001:1001:{FLAG}:/home/ctf_admin:/bin/bash
-student:x:1002:1002:Student User:/home/student:/bin/bash
-"""
-with open(os.path.join(LOCAL_ETC, "passwd"), "w", encoding="utf-8") as f:
-    f.write(fake_passwd)
 
-with open(os.path.join(BASE_DIR, "flag.txt"), "w", encoding="utf-8") as f:
-    f.write(FLAG + "\n")
+# En test local Windows uniquement (sans Docker /tmp/flag.txt), écrit un flag factice local
+if os.name == "nt":
+    os.makedirs(DOCS_DIR, exist_ok=True)
+    local_flag = os.path.join(BASE_DIR, "flag.txt")
+    if not os.path.exists(local_flag):
+        with open(local_flag, "w", encoding="utf-8") as f:
+            f.write(os.environ.get("FLAG", DEFAULT_FLAG) + "\n")
 
-# Si possible (environnements Linux / Docker), écrit aussi /flag.txt
-try:
-    with open("/flag.txt", "w", encoding="utf-8") as f:
-        f.write(FLAG + "\n")
-except Exception:
-    pass
 
 @app.route("/")
 def index():
     return render_template("index.html")
 
+
 @app.route("/health")
 def health():
     return jsonify({"status": "healthy", "service": "UPJV DocViewer"})
+
 
 @app.route("/api/documents", methods=["GET"])
 def list_documents():
     files = [f for f in os.listdir(DOCS_DIR) if f.endswith(".txt")]
     return jsonify({"documents": files})
+
 
 @app.route("/api/view", methods=["GET"])
 def view_document():
@@ -95,5 +70,6 @@ def view_document():
     except Exception as e:
         return jsonify({"error": f"Erreur de lecture : {str(e)}"}), 500
 
+
 if __name__ == "__main__":
-    app.run(host="0.0.0.0", port=80, debug=False)
+    app.run(host="0.0.0.0", port=8080, debug=False)

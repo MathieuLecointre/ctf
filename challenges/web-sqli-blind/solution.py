@@ -5,7 +5,7 @@ Extrait le flag caractère par caractère via inférence booléenne sur l'endpoi
 import string
 import requests
 
-TARGET_URL = "http://localhost:80"  # Adapter selon l'instance / port
+TARGET_URL = "http://localhost:8080"  # Adapter selon l'instance / port
 
 def check_condition(payload_condition: str, base_url: str = TARGET_URL) -> bool:
     """

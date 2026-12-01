@@ -46,24 +46,25 @@ class Settings(BaseSettings):
     # Compatible socket local unix:///var/run/docker.sock ou npipe:////./pipe/docker_engine sous Windows
     DOCKER_HOST: str = "unix://var/run/docker.sock"
     DOCKER_NETWORK_PREFIX: str = "ctf_player"
-    TRAEFIK_NETWORK: str = "traefik-net"
-    TRAEFIK_DOMAIN: str = "ctf.local"
-    INSTANCE_BASE_DOMAIN: str = "chal.ctf.local"
+    TRAEFIK_NETWORK: str = "net_core"
+    TRAEFIK_DOMAIN: str = "ctf.10-1-136-58.nip.io"
+    INSTANCE_BASE_DOMAIN: str = "chal.10-1-136-58.nip.io"
 
     # Regles metier & Limites des instances (validees avec Hamza)
     INSTANCE_TIMEOUT_SECONDS: int = 3600  # 60 minutes
     MAX_INSTANCES_PER_USER: int = 2       # 2 instances max par joueur
     MAX_INSTANCE_DURATION_SECONDS: int = 10800  # 3 heures max avec prolongations
     INSTANCE_CPU_LIMIT: str = "0.5"       # 50% d'un CPU max
-    INSTANCE_MEM_LIMIT: str = "256m"      # 256 Mo de RAM max
+    INSTANCE_MEM_LIMIT: str = "128m"      # 128 Mo de RAM max par defaut
     FLAG_REGEX: str = r"^CTF\{[a-zA-Z0-9_\-\+\=\!\@\#\$\%\^\&\*\?]{4,128}\}$"
 
-    # Configuration CORS (Frontend Vue 3 Vite)
+    # Configuration CORS (Frontend Vue 3 Vite & Production nip.io)
     BACKEND_CORS_ORIGINS: List[str] = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://ctf.10-1-136-58.nip.io",
         "http://ctf.local",
     ]
 
