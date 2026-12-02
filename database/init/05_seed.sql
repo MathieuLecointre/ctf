@@ -64,20 +64,20 @@ WHERE pseudo = 'darkhack3r';
 CREATE TEMP TABLE t_defis (titre TEXT, cat TEXT, diff INT, flag TEXT, image TEXT, port INT, duree INT, actif BOOLEAN, descr TEXT);
 INSERT INTO t_defis VALUES
  -- ===== Les 5 VRAIS défis du dépôt (dossier challenges/), titres alignés sur le front de Mathieu
- ('SQL Injection — Blind (Booléenne & Temporelle)', 'Web', 3, 'CTF{bl1nd_sql1_b00l34n_3xf1ltr4t10n}', 'ctf/web-sqli-blind:1.0', 80, 60, true,
+ ('SQL Injection — Blind (Booléenne & Temporelle)', 'Web', 3, 'CTF{bl1nd_sql1_b00l34n_3xf1ltr4t10n}', 'ctf/web-sqli-blind:1.0', 8080, 60, true,
   'Une interface d''authentification filtre mal le paramètre username. Par injection SQL aveugle (booléenne ou temporelle), extrayez le mot de passe de l''administrateur stocké dans la table secret_vault.'),
- ('XSS Stockée — Bot Modérateur & Vol de Cookie', 'Web', 2, 'CTF{st0r3d_xss_c00k13_h1j4ck_succ3ss}', 'ctf/web-xss-stored:1.0', 80, 45, true,
+ ('XSS Stockée — Bot Modérateur & Vol de Cookie', 'Web', 2, 'CTF{st0r3d_xss_c00k13_h1j4ck_succ3ss}', 'ctf/web-xss-stored:1.0', 8080, 45, true,
   'Le module de commentaires de l''intranet étudiant est lu par un bot modérateur. Construisez un payload capable d''exfiltrer son cookie ADMIN_TOKEN.'),
- ('Command Injection — Convertisseur d''Images', 'Web', 3, 'CTF{c0mm4nd_1nj3ct10n_3x3c_sh3ll}', 'ctf/web-cmdi-converter:1.0', 80, 60, true,
+ ('Command Injection — Convertisseur d''Images', 'Web', 3, 'CTF{c0mm4nd_1nj3ct10n_3x3c_sh3ll}', 'ctf/web-cmdi-converter:1.0', 8080, 60, true,
   'Un service de conversion d''images appelle un binaire système sans assainir les noms de fichiers. Injectez une commande pour lire /flag.txt.'),
- ('Path Traversal / LFI — Inclusion de Fichiers', 'Web', 3, 'CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}', 'ctf/web-lfi-traversal:1.0', 80, 45, true,
+ ('Path Traversal / LFI — Inclusion de Fichiers', 'Web', 3, 'CTF{d1r3ct0ry_tr4v3rs4l_3tc_p4sswd}', 'ctf/web-lfi-traversal:1.0', 8080, 45, true,
   'Un point de téléchargement de documents prend un chemin de fichier en paramètre. Remontez l''arborescence pour lire les fichiers sensibles du serveur.'),
- ('IDOR — API REST Étudiante Non Protégée', 'Web', 1, 'CTF{1d0r_br0k3n_0bj3ct_l3v3l_4uth_2026}', 'ctf/web-idor-profile:1.0', 8000, 30, true,
+ ('IDOR — API REST Étudiante Non Protégée', 'Web', 1, 'CTF{1d0r_br0k3n_0bj3ct_l3v3l_4uth_2026}', 'ctf/web-idor-profile:1.0', 8080, 30, true,
   'L''API du portail étudiant expose les dossiers des inscrits via des identifiants séquentiels. Accédez au dossier confidentiel du doyen.'),
  -- ===== Les 2 défis web développés par Mathieu (SSRF, JWT) : actifs, comme les 5 autres
- ('SSRF — Générateur PDF & Métadonnées Cloud', 'Web', 4, 'CTF{ssrf_cl0ud_m3t4d4t4_l34k_v1}', 'ctf/web-ssrf-metadata:1.0', 80, 60, true,
+ ('SSRF — Générateur PDF & Métadonnées Cloud', 'Web', 4, 'CTF{ssrf_cl0ud_m3t4d4t4_l34k_v1}', 'ctf/web-ssrf-metadata:1.0', 8080, 60, true,
   'Un générateur de vignettes PDF convertit une URL fournie par l''utilisateur. Contournez le filtre d''adresses privées et interrogez le service de métadonnées interne.'),
- ('JWT Algorithm Confusion (RS256 → HS256)', 'Web', 5, 'CTF{jwt_k3y_c0nfus10n_rs4_h5256}', 'ctf/web-jwt-bypass:1.0', 80, 90, true,
+ ('JWT Algorithm Confusion (RS256 → HS256)', 'Web', 5, 'CTF{jwt_k3y_c0nfus10n_rs4_h5256}', 'ctf/web-jwt-bypass:1.0', 8080, 90, true,
   'Les sessions sont signées en RS256. Exploitez la confusion d''algorithme pour forger un jeton administrateur valide.'),
  -- ===== Défis non web. Le flag ci-dessous n'est utilisé (haché) que pour Crypto et Forensic ; pour les défis web il est indicatif (flag dynamique).
  ('Wireshark basique',         'Réseau',   1, 'CTF{p4ck3ts_d0nt_l13}',         'ctf/net-pcap-basique:1.0',  21,   30, true, 'Analysez la capture réseau et retrouvez le mot de passe FTP.'),

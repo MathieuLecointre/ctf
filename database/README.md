@@ -11,6 +11,7 @@ Responsable : **Abdellah HADJ ABDERRAHMANE**. Technologies : PostgreSQL 16 et Re
 | `init/04_roles.sh` | Rôles à moindre privilège : `ctf_app` (backend) et `ctf_readonly` (Grafana) |
 | `init/05_seed.sql` | Données de test : **7 défis web conteneurisés** (images `ctf/web-*:1.0`, flag dynamique), 5 défis Crypto/Forensic à fichier (flag statique), 6 défis Réseau/Système désactivés (V2), ~30 joueurs, 30 jours d'historique, 3 scénarios de triche |
 | `tests/test_regles_metier.sql` | 21 tests des règles métier (tous passent) |
+| `migrations/V002__port_interne_8080.sql` | Migration : port interne 8080 pour les défis web (base déjà initialisée) |
 | `docker-compose.database.yml` | Services `db` et `redis` à fusionner dans le compose principal |
 | `.env.example` | Variables à copier dans `.env` (jamais commité) |
 
@@ -116,6 +117,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 | `cache:scoreboard` | cache du classement | 5 s |
 
 ## Historique des versions
+- **v1.5 (2/12)** : les 7 défis web écoutent en non-root sur le **port 8080** (PR #7) → `port_interne` = 8080 dans le seed, valeur par défaut 8080. Migration `migrations/V002__port_interne_8080.sql` pour une base déjà initialisée.
 - **v1.4 (30/11)** : types de défis `web` / `fichier` / `vpn` (`fichier_url`, `image_docker` facultatif pour les fichiers), 7 défis web actifs en flag dynamique, Crypto/Forensic à fichier, Réseau/Système désactivés, cohérence des flags par CHECK, aucune instance pour un défi non web, `ctf_readonly` limité aux vues, 21 tests.
 - **v1.3 (30/11)** : 2 instances actives par joueur (une seule par défi), trigger `instance_quota`, plafond de 3 h (`ck_instance_duree_max`), durée d'instance limitée à 180 min, seed basé sur les vrais défis du dépôt, 18 tests.
 - **v1.2 (30/11)** : chemin `./init` dans le compose, `.gitattributes` (LF), section « Démarrage en local ».
