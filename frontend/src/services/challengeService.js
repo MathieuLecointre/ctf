@@ -1,5 +1,6 @@
 import api from './api'
 import { mockChallenges } from '../data/mockChallenges'
+import { IS_DEMO_MODE } from '../config/env'
 
 /**
  * UI metadata for PostgreSQL v1.4 instance statuses
@@ -93,7 +94,10 @@ export const challengeService = {
       const response = await api.get('/challenges')
       return Array.isArray(response.data) ? response.data.map(normalizeChallenge) : []
     } catch (err) {
-      console.warn('[Challenge Service / Fallback] Backend indisponible. Chargement des défis mockés.')
+      if (!IS_DEMO_MODE) {
+        throw err
+      }
+      console.warn('[Challenge Service / Demo Fallback] Backend indisponible. Chargement des défis mockés.')
       return mockChallenges.map(normalizeChallenge)
     }
   },
@@ -108,10 +112,21 @@ export const challengeService = {
       const response = await api.get(`/challenges/${challengeId}`)
       return normalizeChallenge(response.data)
     } catch (err) {
-      const chal = mockChallenges.find((c) => c.id === challengeId)
-      if (chal) return normalizeChallenge(chal)
+      if (IS_DEMO_MODE) {
+        const chal = mockChallenges.find((c) => c.id === challengeId)
+        if (chal) return normalizeChallenge(chal)
+      }
       throw err
     }
+  },
+
+  /**
+   * Fetch global scoreboard from backend
+   * @returns {Promise<Array>} List of ranked players
+   */
+  async getScoreboard() {
+    const response = await api.get('/scoreboard')
+    return Array.isArray(response.data) ? response.data : (response.data?.players || [])
   },
 
   /**
@@ -201,14 +216,15 @@ export const challengeService = {
       })
       return response.data
     } catch (err) {
-      // Local evaluation fallback
-      const chal = mockChallenges.find((c) => c.id === challengeId)
-      if (chal && chal.flag) {
-        const isValid = flag.trim() === chal.flag
-        return {
-          is_valid: isValid,
-          points_awarded: isValid ? chal.points : 0,
-          message: isValid ? 'Flag validé avec succès !' : 'Flag incorrect.'
+      if (IS_DEMO_MODE) {
+        const chal = mockChallenges.find((c) => c.id === challengeId)
+        if (chal && chal.flag) {
+          const isValid = flag.trim() === chal.flag
+          return {
+            is_valid: isValid,
+            points_awarded: isValid ? chal.points : 0,
+            message: isValid ? 'Flag validé avec succès !' : 'Flag incorrect.'
+          }
         }
       }
       throw err
@@ -216,22 +232,17 @@ export const challengeService = {
   },
 
   // ==========================================
-  // ADMIN CRUD OPERATIONS (Protected with fallback)
+  // ADMIN CRUD OPERATIONS
   // ==========================================
 
-  /**
-   * Admin: Create a new CTF Challenge
-   * Endpoint: POST /admin/challenges
-   * @param {Object} payload - Challenge form data
-   * @returns {Promise<Object>} Created challenge
-   */
   async createChallenge(payload) {
     try {
       const response = await api.post('/admin/challenges', payload)
-      return response.data
+      return normalizeChallenge(response.data)
     } catch (err) {
-      console.warn('[Admin Service / Fallback] Création en mode résilient local.')
-      const newChal = {
+      if (!IS_DEMO_MODE) throw err
+      console.warn('[Admin Service / Demo Fallback] Création en mode résilient local.')
+      return {
         ...payload,
         id: payload.id || `chal-${Date.now().toString(36)}`,
         solvedPercent: 0,
@@ -240,50 +251,31 @@ export const challengeService = {
         borderAccent: 'border-emerald-500/80',
         badgeColor: 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
       }
-      return newChal
     }
   },
 
-  /**
-   * Admin: Update an existing challenge
-   * Endpoint: PUT /admin/challenges/${id}
-   * @param {string|number} id
-   * @param {Object} payload
-   * @returns {Promise<Object>} Updated challenge
-   */
   async updateChallenge(id, payload) {
     try {
       const response = await api.put(`/admin/challenges/${id}`, payload)
-      return response.data
+      return normalizeChallenge(response.data)
     } catch (err) {
-      console.warn('[Admin Service / Fallback] Mise à jour en mode résilient local.')
+      if (!IS_DEMO_MODE) throw err
+      console.warn('[Admin Service / Demo Fallback] Mise à jour en mode résilient local.')
       return { id, ...payload }
     }
   },
 
-  /**
-   * Admin: Delete a challenge (legacy fallback)
-   * Endpoint: DELETE /admin/challenges/${id}
-   * @param {string|number} id
-   * @returns {Promise<Object>} Deletion result
-   */
   async deleteChallenge(id) {
     try {
       const response = await api.delete(`/admin/challenges/${id}`)
       return response.data
     } catch (err) {
-      console.warn('[Admin Service / Fallback] Suppression en mode résilient local.')
+      if (!IS_DEMO_MODE) throw err
+      console.warn('[Admin Service / Demo Fallback] Suppression en mode résilient local.')
       return { success: true, id }
     }
   },
 
-  /**
-   * Admin: Toggle challenge active/inactive status (never deletes DB history)
-   * Endpoint: PATCH /admin/challenges/${id}/status
-   * @param {string|number} id
-   * @param {boolean} isActive
-   * @returns {Promise<Object>} Updated status
-   */
   async toggleChallengeStatus(id, isActive) {
     try {
       const response = await api.patch(`/admin/challenges/${id}/status`, {
@@ -291,7 +283,8 @@ export const challengeService = {
       })
       return response.data
     } catch (err) {
-      console.warn('[Admin Service / Fallback] Changement de statut en mode résilient local.')
+      if (!IS_DEMO_MODE) throw err
+      console.warn('[Admin Service / Demo Fallback] Changement de statut en mode résilient local.')
       return { id, isActive }
     }
   }

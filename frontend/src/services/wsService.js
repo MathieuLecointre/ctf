@@ -4,6 +4,8 @@
  * and a resilient offline event simulator (fallback) emitting real-time updates every 8 seconds.
  */
 
+import { IS_DEMO_MODE } from '../config/env'
+
 /**
  * Resolve WebSocket URL dynamically from window.location when VITE_WS_URL is absent or relative
  */
@@ -113,10 +115,11 @@ class WebSocketService {
   }
 
   /**
-   * Offline Resilience Fallback Simulator:
+   * Offline Resilience Fallback Simulator (strictly restricted to IS_DEMO_MODE):
    * Emits simulated SCORE_UPDATE and NOTIFICATION events every 8 seconds
    */
   startSimulator() {
+    if (!IS_DEMO_MODE) return
     if (this.isSimulating) return
     this.isSimulating = true
     console.warn('[WebSocket / Fallback] Backend temps réel injoignable. Activation du simulateur d\'événements local (8s).')

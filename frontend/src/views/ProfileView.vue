@@ -1,20 +1,34 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 import { sharedChallenges } from '../data/mockChallenges'
+import challengeService from '../services/challengeService'
+import { IS_DEMO_MODE } from '../config/env'
 
 const userStore = useUserStore()
+const prodChallenges = ref([])
 
 onMounted(async () => {
-  // Silent profile fetch attempt (with local fallback)
-  await userStore.fetchProfile()
+  try {
+    await userStore.fetchProfile()
+  } catch {
+    // Profile fetch error handled gracefully
+  }
+  if (!IS_DEMO_MODE) {
+    try {
+      prodChallenges.value = await challengeService.getChallenges()
+    } catch {
+      prodChallenges.value = []
+    }
+  }
 })
 
 // Active V1 challenges only
-const activeChallenges = computed(() =>
-  sharedChallenges.value.filter((c) => c.isActive !== false && c.type_acces !== 'vpn')
-)
+const activeChallenges = computed(() => {
+  const source = IS_DEMO_MODE ? sharedChallenges.value : prodChallenges.value
+  return source.filter((c) => c.isActive !== false && c.type_acces !== 'vpn')
+})
 
 // Total available challenges count
 const totalChallengesCount = computed(() => activeChallenges.value.length)
@@ -99,8 +113,8 @@ const categoriesProgress = computed(() => {
             </div>
 
             <div class="text-[11px] font-mono text-slate-500 flex items-center gap-2 pt-0.5">
-              <span>Membre inscrit le {{ userStore.joinedAt }}</span>
-              <span>•</span>
+              <span v-if="userStore.joinedAt">Membre inscrit le {{ userStore.joinedAt }}</span>
+              <span v-if="userStore.joinedAt">•</span>
               <span class="text-emerald-400 font-semibold">Traefik Reverse-Proxy Connecté</span>
             </div>
           </div>
@@ -121,9 +135,9 @@ const categoriesProgress = computed(() => {
           <div class="bg-[#0a1a2f]/80 border border-[#333f59] rounded-xl p-4 text-center sm:min-w-[120px] shadow">
             <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider">Rang Global</div>
             <div class="text-2xl sm:text-3xl font-black text-[#7ec8ff] font-mono mt-1">
-              #{{ userStore.rank || 42 }}
+              #{{ userStore.rank ?? '—' }}
             </div>
-            <div class="text-[10px] text-emerald-400 font-mono mt-0.5">Top 5% promo</div>
+            <div class="text-[10px] text-emerald-400 font-mono mt-0.5">Classement</div>
           </div>
 
           <!-- Metric 3: Completion Rate -->
@@ -309,16 +323,13 @@ const categoriesProgress = computed(() => {
           <!-- Quota Indicator -->
           <div class="space-y-2">
             <div class="flex items-center justify-between text-xs font-mono">
-              <span class="text-slate-400">QUOTA DISPONIBLE</span>
-              <span class="text-[#7ec8ff] font-bold">1 / 2 slots occupés</span>
-            </div>
-            <div class="w-full h-2 rounded bg-[#0a1a2f] border border-[#333f59] overflow-hidden">
-              <div class="h-full bg-gradient-to-r from-[#004e7a] to-[#7ec8ff] w-1/2"></div>
+              <span class="text-slate-400">QUOTA MAXIMAL</span>
+              <span class="text-[#7ec8ff] font-bold">2 instances / joueur</span>
             </div>
           </div>
 
-          <!-- Active Instance Summary Card -->
-          <div class="bg-[#0a1a2f]/80 border border-[#333f59] rounded-lg p-3 space-y-2 text-xs font-mono">
+          <!-- Active Instance Summary Card (Demo only) -->
+          <div v-if="IS_DEMO_MODE" class="bg-[#0a1a2f]/80 border border-[#333f59] rounded-lg p-3 space-y-2 text-xs font-mono">
             <div class="flex items-center justify-between text-[11px]">
               <span class="text-white font-bold truncate">SQL Injection — Blind</span>
               <span class="text-emerald-400 font-bold flex items-center gap-1 shrink-0">

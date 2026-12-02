@@ -1,24 +1,27 @@
 import { ref } from 'vue'
 import { defineStore } from 'pinia'
+import { IS_DEMO_MODE } from '../config/env'
+
+const DEMO_NOTIFICATIONS = [
+  {
+    id: 1,
+    title: '🩸 FIRST BLOOD',
+    message: 'Ghost_Protocol a validé Buffer Overflow x86 !',
+    timestamp: 'Il y a 5 min',
+    category: 'FIRST_BLOOD'
+  },
+  {
+    id: 2,
+    title: 'FLAG VALIDÉ',
+    message: '0xDEADBEEF a résolu SQL Injection — Blind.',
+    timestamp: 'Il y a 12 min',
+    category: 'FLAG_SOLVED'
+  }
+]
 
 export const useNotificationStore = defineStore('notification', () => {
-  const unreadCount = ref(7) // Initial mockup count
-  const notifications = ref([
-    {
-      id: 1,
-      title: '🩸 FIRST BLOOD',
-      message: 'Ghost_Protocol a validé Buffer Overflow x86 !',
-      timestamp: 'Il y a 5 min',
-      category: 'FIRST_BLOOD'
-    },
-    {
-      id: 2,
-      title: 'FLAG VALIDÉ',
-      message: '0xDEADBEEF a résolu SQL Injection — Blind.',
-      timestamp: 'Il y a 12 min',
-      category: 'FLAG_SOLVED'
-    }
-  ])
+  const unreadCount = ref(IS_DEMO_MODE ? DEMO_NOTIFICATIONS.length : 0)
+  const notifications = ref(IS_DEMO_MODE ? [...DEMO_NOTIFICATIONS] : [])
 
   // Toast floating notification
   const activeToast = ref(null)

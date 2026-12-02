@@ -1,76 +1,125 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
+import challengeService from '../services/challengeService'
+import { IS_DEMO_MODE } from '../config/env'
 
 const userStore = useUserStore()
 
-// Mock Data for Quick Stats
-const quickStats = [
-  { value: '128 K', label: 'JOUEURS' },
-  { value: '472', label: 'CHALLENGES' },
-  { value: '962 K', label: 'FLAGS VALIDÉS' }
-]
+const realChallenges = ref([])
+const realScoreboard = ref([])
 
-// Mock Data for Objective of the Day
-const dailyObjective = ref({
-  title: 'SQL Injection — Blind',
-  category: 'WEB SERVEUR',
-  badge: 'INSTANCE DOCKER',
-  difficultyCurrent: 3,
-  difficultyTotal: 5,
-  communityProgress: 62,
-  points: 40,
-  clicks: '2 418'
+onMounted(async () => {
+  if (!IS_DEMO_MODE) {
+    try {
+      realChallenges.value = await challengeService.getChallenges()
+    } catch {
+      realChallenges.value = []
+    }
+    try {
+      realScoreboard.value = await challengeService.getScoreboard()
+    } catch {
+      realScoreboard.value = []
+    }
+  }
 })
 
-// Mock Data for Category Tracks
-const categories = [
-  {
-    name: 'WEB - SERVEUR',
-    challengesCount: 42,
-    icon: 'globe'
-  },
-  {
-    name: 'RÉSEAU',
-    challengesCount: 36,
-    icon: 'wifi'
-  },
-  {
-    name: 'CRYPTANALYSE',
-    challengesCount: 28,
-    icon: 'key'
-  },
-  {
-    name: 'FORENSIC',
-    challengesCount: 31,
-    icon: 'fingerprint'
-  },
-  {
-    name: 'CRACKME',
-    challengesCount: 19,
-    icon: 'chip'
-  },
-  {
-    name: 'PROGRAMMATION',
-    challengesCount: 25,
-    icon: 'code'
+// Quick Stats (real API counts in prod, demo stats only in IS_DEMO_MODE)
+const quickStats = computed(() => {
+  if (IS_DEMO_MODE) {
+    return [
+      { value: '128 K', label: 'JOUEURS' },
+      { value: '472', label: 'CHALLENGES' },
+      { value: '962 K', label: 'FLAGS VALIDÉS' }
+    ]
   }
-]
+  return [
+    { value: String(realScoreboard.value.length || 0), label: 'JOUEURS' },
+    { value: String(realChallenges.value.length || 0), label: 'CHALLENGES' },
+    { value: userStore.isAuthenticated ? String(userStore.score) : '—', label: 'VOTRE SCORE' }
+  ]
+})
 
-// Mock Data for Weekly Leaderboard (5 players matching mockup, dynamic rank #42 unified)
-const leaderboard = computed(() => [
-  { rank: '01', username: 'DEADBEEF', score: '1 840', isCurrent: false },
-  { rank: '02', username: 'DEADBEEF', score: '1 745', isCurrent: false },
-  { rank: '03', username: 'DEADBEEF', score: '1 600', isCurrent: false },
-  { rank: '04', username: 'DEADBEEF', score: '1 340', isCurrent: false },
-  {
-    rank: String(userStore.rank || 42).padStart(2, '0'),
-    username: `${userStore.username || 'darkhack3r'} - VOUS`,
-    score: String(userStore.isAuthenticated ? userStore.score : 750),
-    isCurrent: true
+// Objective of the Day (first active challenge in prod, mock in demo)
+const dailyObjective = computed(() => {
+  if (IS_DEMO_MODE) {
+    return {
+      title: 'SQL Injection — Blind',
+      category: 'WEB SERVEUR',
+      badge: 'INSTANCE DOCKER',
+      difficultyCurrent: 3,
+      difficultyTotal: 5,
+      communityProgress: 62,
+      points: 150,
+      clicks: '2 418'
+    }
   }
-])
+  const first = realChallenges.value[0]
+  if (!first) return null
+  return {
+    title: first.title,
+    category: (first.category || 'WEB').toUpperCase(),
+    badge: first.type_acces === 'fichier' ? 'FICHIER À ANALYSER' : 'INSTANCE DOCKER',
+    difficultyCurrent: first.difficulty || 1,
+    difficultyTotal: 5,
+    communityProgress: first.solvedPercent ?? 0,
+    points: first.points ?? 100,
+    clicks: null
+  }
+})
+
+// Category Tracks
+const categories = computed(() => {
+  if (IS_DEMO_MODE) {
+    return [
+      { name: 'WEB - SERVEUR', challengesCount: 42, icon: 'globe' },
+      { name: 'RÉSEAU', challengesCount: 36, icon: 'wifi' },
+      { name: 'CRYPTANALYSE', challengesCount: 28, icon: 'key' },
+      { name: 'FORENSIC', challengesCount: 31, icon: 'fingerprint' },
+      { name: 'CRACKME', challengesCount: 19, icon: 'chip' },
+      { name: 'PROGRAMMATION', challengesCount: 25, icon: 'code' }
+    ]
+  }
+  const countBy = (cat) => realChallenges.value.filter((c) => c.category === cat).length
+  return [
+    { name: 'WEB', challengesCount: countBy('Web'), icon: 'globe' },
+    { name: 'CRYPTO', challengesCount: countBy('Crypto'), icon: 'key' },
+    { name: 'FORENSIC', challengesCount: countBy('Forensic'), icon: 'fingerprint' },
+    { name: 'RÉSEAU (V2)', challengesCount: countBy('Réseau'), icon: 'wifi' },
+    { name: 'SYSTÈME (V2)', challengesCount: countBy('Système'), icon: 'chip' },
+    { name: 'TOUS LES DÉFIS', challengesCount: realChallenges.value.length, icon: 'code' }
+  ]
+})
+
+// Weekly Leaderboard (real top 5 in prod, demo list only in IS_DEMO_MODE)
+const leaderboard = computed(() => {
+  if (IS_DEMO_MODE) {
+    return [
+      { rank: '01', username: 'DEADBEEF', score: '1 840', isCurrent: false },
+      { rank: '02', username: 'DEADBEEF', score: '1 745', isCurrent: false },
+      { rank: '03', username: 'DEADBEEF', score: '1 600', isCurrent: false },
+      { rank: '04', username: 'DEADBEEF', score: '1 340', isCurrent: false },
+      {
+        rank: String(userStore.rank || 42).padStart(2, '0'),
+        username: `${userStore.username || 'darkhack3r'} - VOUS`,
+        score: String(userStore.isAuthenticated ? userStore.score : 750),
+        isCurrent: true
+      }
+    ]
+  }
+  return realScoreboard.value.slice(0, 5).map((p, idx) => {
+    const r = p.rank ?? idx + 1
+    const name = p.username || p.pseudo || 'Joueur'
+    const isMe = userStore.isAuthenticated && userStore.username === name
+    return {
+      rank: String(r).padStart(2, '0'),
+      username: isMe ? `${name} - VOUS` : name,
+      score: String(p.score ?? 0),
+      isCurrent: isMe
+    }
+  })
+})
 </script>
 
 <template>
@@ -135,7 +184,7 @@ const leaderboard = computed(() => [
     <!-- ========================================== -->
     <!-- OBJECTIF DU JOUR                           -->
     <!-- ========================================== -->
-    <section class="relative">
+    <section v-if="dailyObjective" class="relative">
       <div class="relative bg-[#162545]/50 border border-[#333f59] rounded-lg p-6 sm:p-8 backdrop-blur-sm overflow-hidden">
         <!-- Tech Corner Accents (Cyberpunk brackets) -->
         <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"></span>
@@ -197,7 +246,7 @@ const leaderboard = computed(() => [
           <span class="px-3 py-1.5 rounded bg-[#162545] border border-[#333f59] text-[#7ec8ff]">
             +{{ dailyObjective.points }} PTS
           </span>
-          <span class="px-3 py-1.5 rounded bg-[#162545] border border-[#333f59] text-slate-300">
+          <span v-if="dailyObjective.clicks" class="px-3 py-1.5 rounded bg-[#162545] border border-[#333f59] text-slate-300">
             {{ dailyObjective.clicks }} CLICS
           </span>
           <RouterLink
@@ -329,7 +378,7 @@ const leaderboard = computed(() => [
         <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"></span>
 
         <!-- Table / Rows -->
-        <div class="divide-y divide-[#333f59]/60 font-rajdhani">
+        <div v-if="leaderboard.length > 0" class="divide-y divide-[#333f59]/60 font-rajdhani">
           <div
             v-for="player in leaderboard"
             :key="player.rank + player.username"
@@ -374,6 +423,9 @@ const leaderboard = computed(() => [
               {{ player.score }}
             </div>
           </div>
+        </div>
+        <div v-else class="py-8 text-center text-xs font-mono text-slate-400">
+          Aucun joueur classé pour le moment. Connectez-vous et validez un défi pour apparaître ici.
         </div>
       </div>
     </section>

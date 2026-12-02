@@ -2,11 +2,12 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useUserStore } from '../stores/userStore'
 import wsService from '../services/wsService'
+import challengeService from '../services/challengeService'
+import { IS_DEMO_MODE } from '../config/env'
 
 const userStore = useUserStore()
 
-// 15 Mocked Players
-const players = ref([
+const DEMO_PLAYERS = [
   { rank: 1, username: '0xDEADBEEF', solved: 48, total: 50, score: 9850, lastActivity: 'Il y a 3 min', isTop: true, badge: 'GrandMaster' },
   { rank: 2, username: 'Ghost_Protocol', solved: 45, total: 50, score: 9120, lastActivity: 'Il y a 14 min', isTop: true, badge: 'KernelDev' },
   { rank: 3, username: 'CyberNinja', solved: 43, total: 50, score: 8650, lastActivity: 'Il y a 32 min', isTop: true, badge: 'WebExploit' },
@@ -22,7 +23,11 @@ const players = ref([
   { rank: 13, username: 'MalwareDoctor', solved: 24, total: 50, score: 4500, lastActivity: 'Il y a 2 jours', isTop: false, badge: 'Malware' },
   { rank: 14, username: 'XSS_Lord', solved: 22, total: 50, score: 4100, lastActivity: 'Il y a 3 jours', isTop: false, badge: 'BugHunter' },
   { rank: 15, username: 'GDB_Wizard', solved: 21, total: 50, score: 3950, lastActivity: 'Il y a 3 jours', isTop: false, badge: 'Assembly' },
-])
+]
+
+const players = ref(IS_DEMO_MODE ? [...DEMO_PLAYERS] : [])
+const loadError = ref('')
+const isLoading = ref(false)
 
 const searchQuery = ref('')
 const currentPage = ref(1)
@@ -32,13 +37,36 @@ const lastLiveEvent = ref(null)
 
 let unsubscribeWs = null
 
-// WebSocket Real-time Scoreboard Synchronization
-onMounted(() => {
+// WebSocket Real-time Scoreboard Synchronization & API load
+onMounted(async () => {
   unsubscribeWs = wsService.onMessage((event) => {
     if (event.type === 'SCORE_UPDATE' && event.data) {
       handleRealtimeScore(event.data)
     }
   })
+
+  if (!IS_DEMO_MODE) {
+    isLoading.value = true
+    loadError.value = ''
+    try {
+      const apiPlayers = await challengeService.getScoreboard()
+      players.value = apiPlayers.map((p, idx) => ({
+        rank: p.rank ?? idx + 1,
+        username: p.username || p.pseudo || 'Joueur',
+        solved: p.solved ?? p.defis_resolus ?? 0,
+        total: p.total ?? 7,
+        score: p.score ?? 0,
+        lastActivity: p.lastActivity || p.last_activity || '—',
+        isTop: (p.rank ?? idx + 1) <= 3,
+        badge: p.badge || 'Joueur'
+      }))
+    } catch (err) {
+      loadError.value = err?.response?.data?.detail || 'Impossible de charger le classement depuis le serveur.'
+      players.value = []
+    } finally {
+      isLoading.value = false
+    }
+  }
 })
 
 onUnmounted(() => {
@@ -127,7 +155,7 @@ const getRankDisplay = (rank) => {
           <!-- WebSocket Live Pill -->
           <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/40 text-[10px] font-mono font-bold text-emerald-400">
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-            WEBSOCKET TEMPS RÉEL (8s)
+            WEBSOCKET TEMPS RÉEL{{ IS_DEMO_MODE ? ' (SIMULÉ)' : '' }}
           </span>
         </div>
         <h1 class="text-3xl sm:text-4xl font-black uppercase tracking-tight text-white font-inter">
@@ -142,12 +170,12 @@ const getRankDisplay = (rank) => {
       <div class="flex items-center gap-4 font-rajdhani">
         <div class="bg-[#162545]/60 border border-[#333f59] rounded-lg px-4 py-2">
           <div class="text-[11px] text-slate-400 font-semibold uppercase">Participants</div>
-          <div class="text-lg font-bold text-white font-mono">1 284</div>
+          <div class="text-lg font-bold text-white font-mono">{{ players.length }}</div>
         </div>
         <div class="bg-[#162545]/60 border border-[#333f59] rounded-lg px-4 py-2">
           <div class="text-[11px] text-slate-400 font-semibold uppercase">Top Score</div>
           <div class="text-lg font-bold text-[#ffcc00] font-mono">
-            {{ players[0]?.score.toLocaleString('fr-FR') }} pts
+            {{ (players[0]?.score ?? 0).toLocaleString('fr-FR') }} pts
           </div>
         </div>
       </div>
@@ -178,7 +206,7 @@ const getRankDisplay = (rank) => {
     >
       <div class="flex items-center gap-4">
         <div class="w-10 h-10 rounded-lg bg-[#004e7a] border border-[#7ec8ff] flex items-center justify-center font-mono font-bold text-sm text-[#7ec8ff]">
-          #{{ userStore.rank || 42 }}
+          #{{ userStore.rank ?? '—' }}
         </div>
         <div>
           <div class="text-xs font-mono text-[#7ec8ff] uppercase font-semibold">Votre Position</div>
@@ -335,6 +363,21 @@ const getRankDisplay = (rank) => {
                 >
                   {{ player.score.toLocaleString('fr-FR') }} pts
                 </span>
+              </td>
+            </tr>
+            <tr v-if="isLoading">
+              <td colspan="6" class="py-10 text-center text-[#7ec8ff] font-mono text-xs">
+                Chargement du classement en cours...
+              </td>
+            </tr>
+            <tr v-else-if="loadError">
+              <td colspan="6" class="py-10 text-center text-[#ff3e3e] font-mono text-xs">
+                {{ loadError }}
+              </td>
+            </tr>
+            <tr v-else-if="paginatedPlayers.length === 0">
+              <td colspan="6" class="py-10 text-center text-slate-400 font-mono text-xs">
+                Aucun joueur classé pour le moment.
               </td>
             </tr>
           </tbody>
