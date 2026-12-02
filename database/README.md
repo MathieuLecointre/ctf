@@ -11,6 +11,7 @@ Responsable : **Abdellah HADJ ABDERRAHMANE**. Technologies : PostgreSQL 16 et Re
 | `init/04_roles.sh` | Rôles à moindre privilège : `ctf_app` (backend) et `ctf_readonly` (Grafana) |
 | `init/05_seed.sql` | Données de test : **7 défis web conteneurisés** (images `ctf/web-*:1.0`, flag dynamique), 5 défis Crypto/Forensic à fichier (flag statique), 6 défis Réseau/Système désactivés (V2), ~30 joueurs, 30 jours d'historique, 3 scénarios de triche |
 | `tests/test_regles_metier.sql` | 21 tests des règles métier (tous passent) |
+| `ops/changer_mot_de_passe.sql` | Exploitation : changer le mot de passe d'un compte (bcrypt), par exemple les admins en production |
 | `migrations/V002__port_interne_8080.sql` | Migration : port interne 8080 pour les défis web (base déjà initialisée) |
 | `docker-compose.database.yml` | Services `db` et `redis` à fusionner dans le compose principal |
 | `.env.example` | Variables à copier dans `.env` (jamais commité) |
@@ -30,6 +31,11 @@ Tests : `docker compose -f database/docker-compose.database.yml exec -T db psql 
 (PowerShell : `Get-Content database\tests\test_regles_metier.sql | docker compose -f database/docker-compose.database.yml exec -T db psql -U postgres -d ctf`).
 Dans le compose principal à la racine du dépôt, le volume d'initialisation devient `./database/init`.
 
+## Exploitation (VM1)
+- **Changer un mot de passe** (le mot de passe n'est jamais écrit dans Git) :
+  `docker compose exec -T db psql -U postgres -d ctf -v pseudo=admin -v mdp='UnMotDePasseLong' < database/ops/changer_mot_de_passe.sql`
+- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V002__port_interne_8080.sql`
+
 ## Évolutions du schéma (migrations)
 Les scripts `init/` ne sont plus rejoués une fois la base créée. Toute modification ultérieure passe par un fichier
 `migrations/V00X__description.sql` (exemple : `V002__ajout_table_notification.sql`), appliqué à la main :
@@ -37,6 +43,8 @@ Les scripts `init/` ne sont plus rejoués une fois la base créée. Toute modifi
 **Le backend ne crée jamais de tables** : pas de `Base.metadata.create_all()`. SQLAlchemy se mappe sur les tables existantes.
 
 ## Comptes de test (seed)
+⚠ **Production (VM1)** : le dépôt est public, donc ce mot de passe est connu de tous. Changer au minimum les mots de passe des comptes admin (`admin`, `SeisSiete`) avec `ops/changer_mot_de_passe.sql` (voir plus bas).
+
 Mot de passe commun : `Password123!` (hash bcrypt `$2a$`, compatible avec `bcrypt` et `passlib`).
 - `admin` (admin), `SeisSiete` (admin, auteur des défis)
 - `darkhack3r` : le joueur des maquettes. Il a une instance **en ligne** sur « Injection SQL basique ».
@@ -64,7 +72,7 @@ Contraintes en base : statique ⇔ `flag_hash` renseigné ; dynamique ⇒ `web` 
 ⚠ Pour le flag dynamique, chaque défi doit lire la variable d'environnement `FLAG` **au démarrage** du conteneur. Un `ARG FLAG` figé au build ne suffit pas.
 
 ## Contrat avec le backend (Ethan)
-**Adresse IP du joueur (anti-triche)** : l'API se trouve derrière Traefik. Il faut donc lire l'IP dans `X-Forwarded-For`, en ne faisant confiance qu'à Traefik (uvicorn `--proxy-headers --forwarded-allow-ips=172.20.0.10`, IP fixe de Traefik sur `net_core`). Sinon, toutes les soumissions auront l'IP du conteneur Traefik.
+**Adresse IP du joueur (anti-triche)** : l'API se trouve derrière Traefik. Il faut donc lire l'IP dans `X-Forwarded-For`, en ne faisant confiance qu'à Traefik (uvicorn `--proxy-headers --forwarded-allow-ips=172.20.0.250`, IP fixe de Traefik sur `net_core`). Sinon, toutes les soumissions auront l'IP du conteneur Traefik.
 À noter : les joueurs passent par le réseau de l'UPJV. `v_ip_partagees` donne donc un **indice**, pas une preuve.
 
 **Vérifier un flag** : voir le tableau « Types de défis ». Statique : `sha256(flag_soumis)` comparé à `challenge.flag_hash`. Dynamique : HMAC recalculé. Le flag n'est jamais stocké en clair.
@@ -117,7 +125,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 | `cache:scoreboard` | cache du classement | 5 s |
 
 ## Historique des versions
-- **v1.5 (2/12)** : les 7 défis web écoutent en non-root sur le **port 8080** (PR #7) → `port_interne` = 8080 dans le seed, valeur par défaut 8080. Migration `migrations/V002__port_interne_8080.sql` pour une base déjà initialisée.
+- **v1.5 (2/12)** : script `ops/changer_mot_de_passe.sql` ; IP de Traefik 172.20.0.250 ; les 7 défis web écoutent en non-root sur le **port 8080** (PR #7) → `port_interne` = 8080 dans le seed, valeur par défaut 8080. Migration `migrations/V002__port_interne_8080.sql` pour une base déjà initialisée.
 - **v1.4 (30/11)** : types de défis `web` / `fichier` / `vpn` (`fichier_url`, `image_docker` facultatif pour les fichiers), 7 défis web actifs en flag dynamique, Crypto/Forensic à fichier, Réseau/Système désactivés, cohérence des flags par CHECK, aucune instance pour un défi non web, `ctf_readonly` limité aux vues, 21 tests.
 - **v1.3 (30/11)** : 2 instances actives par joueur (une seule par défi), trigger `instance_quota`, plafond de 3 h (`ck_instance_duree_max`), durée d'instance limitée à 180 min, seed basé sur les vrais défis du dépôt, 18 tests.
 - **v1.2 (30/11)** : chemin `./init` dans le compose, `.gitattributes` (LF), section « Démarrage en local ».
