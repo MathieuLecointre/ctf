@@ -67,20 +67,31 @@ class UserUpdate(BaseModel):
 
 class UserResponse(UserBase):
     id_utilisateur: int
+    username: Optional[str] = None
     role: str
     date_inscription: datetime
+    joined_at: Optional[str] = None
     score: int = 0
+    rank: Optional[int] = None
+    rang: Optional[int] = None
     est_banni: bool = False
     is_banned: bool = False
     bio: Optional[str] = None
     avatar_url: Optional[str] = None
     github_url: Optional[str] = None
     discord_pseudo: Optional[str] = None
+    solved_challenges: List[Dict[str, Any]] = []
 
     model_config = ConfigDict(from_attributes=True)
 
     @model_validator(mode="after")
     def sync_banned_fields(self):
+        if not self.username:
+            self.username = self.pseudo
+        if self.rang is not None and self.rank is None:
+            self.rank = self.rang
+        elif self.rank is not None and self.rang is None:
+            self.rang = self.rank
         if self.est_banni and not self.is_banned:
             self.is_banned = self.est_banni
         elif self.is_banned and not self.est_banni:
@@ -118,35 +129,57 @@ class ChallengeCreate(BaseModel):
     points: int = Field(..., gt=0)
     flag_attendu: Optional[str] = None
     flag: Optional[str] = None
+    type_flag: Optional[str] = None
+    type_acces: Optional[str] = None
+    accessType: Optional[str] = None
+    fichier_url: Optional[str] = None
+    fileUrl: Optional[str] = None
     image_docker: Optional[str] = None
     dockerImage: Optional[str] = None
+    duree_instance_min: Optional[int] = None
+    timeout_minutes: Optional[int] = None
+    timeoutMinutes: Optional[int] = None
+    est_actif: Optional[bool] = None
+    is_active: Optional[bool] = None
+    isActive: Optional[bool] = None
 
     @model_validator(mode="after")
     def reconcile_challenge_fields(self):
-        # Titre
         if not self.titre and not self.title:
             raise ValueError("Le titre (ou title) est obligatoire.")
         self.titre = self.titre or self.title
 
-        # Categorie
         if not self.categorie and not self.category:
             raise ValueError("La categorie (ou category) est obligatoire.")
         self.categorie = self.categorie or self.category
 
-        # Difficulte
         self.difficulte = self.difficulte or self.difficulty or 1
         if self.difficulte < 1 or self.difficulte > 5:
             raise ValueError("La difficulte doit etre comprise entre 1 et 5.")
 
-        # Flag
-        if not self.flag_attendu and not self.flag:
-            raise ValueError("Le flag attendu (ou flag) est obligatoire.")
         self.flag_attendu = self.flag_attendu or self.flag
-
-        # Image Docker
-        if not self.image_docker and not self.dockerImage:
-            raise ValueError("L'image Docker (ou dockerImage) est obligatoire.")
         self.image_docker = self.image_docker or self.dockerImage
+        self.type_acces = (self.type_acces or self.accessType or ("web" if self.categorie.lower() == "web" else "fichier")).lower()
+        self.fichier_url = self.fichier_url or self.fileUrl
+        self.duree_instance_min = self.duree_instance_min or self.timeout_minutes or self.timeoutMinutes or 60
+
+        if self.est_actif is None:
+            if self.is_active is not None:
+                self.est_actif = self.is_active
+            elif self.isActive is not None:
+                self.est_actif = self.isActive
+            else:
+                self.est_actif = True
+
+        if not self.type_flag:
+            self.type_flag = "dynamique" if self.type_acces == "web" else "statique"
+
+        if self.type_flag == "statique" and not self.flag_attendu:
+            raise ValueError("Le flag attendu (ou flag) est obligatoire pour un défi statique.")
+        if self.type_acces in ("web", "vpn") and not self.image_docker:
+            raise ValueError("L'image Docker (ou dockerImage) est obligatoire pour un défi conteneurisé.")
+        if self.type_acces == "fichier" and not self.fichier_url:
+            raise ValueError("L'URL de fichier (fichier_url) est obligatoire pour un défi de type fichier.")
         return self
 
 
@@ -161,8 +194,16 @@ class ChallengeUpdate(BaseModel):
     points: Optional[int] = None
     flag_attendu: Optional[str] = None
     flag: Optional[str] = None
+    type_acces: Optional[str] = None
+    fichier_url: Optional[str] = None
     image_docker: Optional[str] = None
     dockerImage: Optional[str] = None
+    duree_instance_min: Optional[int] = None
+    timeout_minutes: Optional[int] = None
+    timeoutMinutes: Optional[int] = None
+    est_actif: Optional[bool] = None
+    is_active: Optional[bool] = None
+    isActive: Optional[bool] = None
 
     @model_validator(mode="after")
     def reconcile_update_fields(self):
@@ -176,6 +217,13 @@ class ChallengeUpdate(BaseModel):
             self.flag_attendu = self.flag
         if self.dockerImage and not self.image_docker:
             self.image_docker = self.dockerImage
+        if self.duree_instance_min is None:
+            self.duree_instance_min = self.timeout_minutes or self.timeoutMinutes
+        if self.est_actif is None:
+            if self.is_active is not None:
+                self.est_actif = self.is_active
+            elif self.isActive is not None:
+                self.est_actif = self.isActive
         return self
 
 

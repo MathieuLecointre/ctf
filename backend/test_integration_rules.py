@@ -90,18 +90,24 @@ def test_models_and_statuses():
 
 def test_fastapi_routes():
     print("[*] 4. Test du chargement de l'application FastAPI et de ses routes...")
+    from backend.api.deps import oauth2_scheme_optional
+    assert oauth2_scheme_optional.auto_error is False, "oauth2_scheme_optional must have auto_error=False"
     openapi_schema = app.openapi()
     paths = list(openapi_schema.get("paths", {}).keys())
     assert "/health" in paths
     assert "/api/health" in paths
-    assert "/api/auth/login" in paths or "/auth/login" in paths
-    assert "/api/challenges" in paths or "/challenges" in paths
-    assert "/api/scoreboard" in paths or "/scoreboard" in paths
-    assert "/api/admin/users" in paths or "/admin/users" in paths
-    assert "/api/admin/infrastructure" in paths or "/admin/infrastructure" in paths
+    assert "/api/auth/login" in paths
+    assert "/api/challenges" in paths
+    assert "/api/instances" in paths
+    assert "/api/instances/{instance_id}/stop" in paths
+    assert "/api/instances/{instance_id}/extend" in paths
+    assert "/api/admin/challenges/{challenge_id}/status" in paths
+    assert "/api/scoreboard" in paths
+    assert "/api/admin/users" in paths
+    assert "/api/admin/infrastructure" in paths
     all_route_paths = [getattr(r, "path", None) for r in app.routes]
     assert "/internal/traefik" in all_route_paths, "/internal/traefik route missing"
-    print(f"  ✅ FastAPI OpenAPI validé avec {len(paths)} endpoints distincts (+ /internal/traefik).")
+    print(f"  ✅ FastAPI OpenAPI validé avec {len(paths)} endpoints distincts (+ /internal/traefik & routes front).")
 
 
 def test_mtls_strict_validation():

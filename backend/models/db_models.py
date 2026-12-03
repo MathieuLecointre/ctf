@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
     func,
 )
+from sqlalchemy.dialects.postgresql import INET
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from backend.core.database import Base
@@ -167,7 +168,7 @@ class Challenge(Base):
     )
 
     # Relations
-    categorie_rel: Mapped["Categorie"] = relationship("Categorie", back_populates="challenges")
+    categorie_rel: Mapped["Categorie"] = relationship("Categorie", back_populates="challenges", lazy="selectin")
     auteur: Mapped[Optional["Utilisateur"]] = relationship("Utilisateur")
     instances: Mapped[List["Instance"]] = relationship(
         "Instance", back_populates="challenge", cascade="all, delete-orphan"
@@ -260,7 +261,10 @@ class Soumission(Base):
         nullable=False,
         server_default=func.now()
     )
-    adresse_ip: Mapped[Optional[str]] = mapped_column(String(45), nullable=True)
+    adresse_ip: Mapped[Optional[str]] = mapped_column(
+        String(45).with_variant(INET, "postgresql"),
+        nullable=True
+    )
 
     # Relations
     utilisateur: Mapped["Utilisateur"] = relationship("Utilisateur", back_populates="soumissions")
