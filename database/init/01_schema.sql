@@ -69,7 +69,7 @@ CREATE TABLE challenge (
     image_docker        VARCHAR(150),                         -- obligatoire si le défi lance un conteneur
     type_acces          VARCHAR(10)   NOT NULL DEFAULT 'web', -- web : conteneur HTTPS via Traefik ; fichier : à télécharger ; vpn : V2
     fichier_url         VARCHAR(255),                         -- lien du fichier à télécharger (défis 'fichier')
-    port_interne        INT           NOT NULL DEFAULT 80,    -- port exposé DANS le conteneur
+    port_interne        INT           NOT NULL DEFAULT 8080,  -- port exposé DANS le conteneur (défis non-root : 8080)
     duree_instance_min  SMALLINT      NOT NULL DEFAULT 60,    -- timeout de l'instance
     ram_max_mo          INT           NOT NULL DEFAULT 256,   -- limite mémoire du conteneur
     cpu_max             NUMERIC(3,2)  NOT NULL DEFAULT 0.50,  -- limite CPU (nb de cœurs)
