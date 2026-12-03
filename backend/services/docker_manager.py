@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+import ssl
 from typing import Any, Dict, Optional
 import httpx
 
@@ -75,12 +76,16 @@ class DockerManager:
 
     def _get_mtls_client(self) -> httpx.AsyncClient:
         """
-        Configure un client HTTPX avec mTLS strict pour communiquer avec la VM 2.
+        Configure un client HTTPX avec un SSLContext explicite (compatible httpx >= 0.28/0.29)
+        pour la négociation mTLS stricte avec la VM 2.
         """
         self.validate_mtls_config()
 
-        cert = (settings.ORCHESTRATOR_CLIENT_CERT, settings.ORCHESTRATOR_CLIENT_KEY)
-        verify = settings.ORCHESTRATOR_CA_CERT
+        ctx = ssl.create_default_context(cafile=settings.ORCHESTRATOR_CA_CERT)
+        ctx.load_cert_chain(
+            certfile=settings.ORCHESTRATOR_CLIENT_CERT,
+            keyfile=settings.ORCHESTRATOR_CLIENT_KEY,
+        )
 
         headers = {}
         if settings.ORCHESTRATOR_API_KEY:
@@ -88,8 +93,7 @@ class DockerManager:
 
         return httpx.AsyncClient(
             base_url=settings.ORCHESTRATOR_URL,
-            verify=verify,
-            cert=cert,
+            verify=ctx,
             headers=headers,
             timeout=15.0
         )
