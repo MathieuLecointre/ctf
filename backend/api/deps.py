@@ -13,6 +13,11 @@ from backend.models.db_models import Utilisateur
 oauth2_scheme = OAuth2PasswordBearer(
     tokenUrl=f"{settings.API_V1_STR}/auth/login"
 )
+# Variante optionnelle (ne renvoie pas 401 sur les endpoints publics comme GET /challenges)
+oauth2_scheme_optional = OAuth2PasswordBearer(
+    tokenUrl=f"{settings.API_V1_STR}/auth/login",
+    auto_error=False
+)
 
 
 async def get_current_user(

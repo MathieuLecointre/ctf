@@ -1,9 +1,9 @@
 from datetime import datetime, timedelta, timezone
 import logging
-from typing import Any, List, Optional
+from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.api.deps import get_current_admin, get_current_user
@@ -18,6 +18,16 @@ logger = logging.getLogger("ctf.instances")
 router = APIRouter(tags=["Instances"])
 
 
+def _safe_date_fin(lancement: datetime) -> datetime:
+    """Garantit date_fin >= date_lancement (contrainte PostgreSQL ck_instance_fin)."""
+    now = datetime.now(timezone.utc)
+    if lancement:
+        if lancement.tzinfo is None:
+            lancement = lancement.replace(tzinfo=timezone.utc)
+        return max(now, lancement)
+    return now
+
+
 @router.post(
     "/challenges/{challenge_id}/instance/start",
     dependencies=[Depends(rate_limit(max_requests=5, window_seconds=60, action="instance_start"))],
@@ -30,22 +40,20 @@ async def start_challenge_instance(
 ) -> Any:
     """
     Lance un conteneur isolé pour le joueur :
-    - Vérifie que le joueur n'est pas banni.
-    - Vérifie que le défi est actif et de type 'web'.
+    - Vérifie que le joueur n'est pas banni (403).
+    - Vérifie que le défi est actif et de type 'web' (404 / 400).
     - Idempotence : si une instance est déjà en ligne pour ce défi, retourne ses coordonnées.
-    - Vérifie le quota (max 2 instances actives par joueur).
+    - Vérifie le quota (max 2 instances actives par joueur -> 409).
     - Crée la réservation avec statut 'creation' et date_expiration = now + duree_instance_min.
     - Génère le flag dynamique HMAC si type_flag == 'dynamique'.
-    - Démarre le conteneur et enregistre container_id, port, url_cible, et statut 'en_ligne'.
+    - Démarre le conteneur et enregistre container_id, port, url_cible (HTTPS Traefik en prod), et statut 'en_ligne'.
     """
-    # 0. Vérification bannissement
     if current_user.est_banni:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Votre compte est banni. Impossible de démarrer une instance."
         )
 
-    # 1. Vérification de l'existence et du type du défi
     challenge = await db.get(Challenge, challenge_id)
     if not challenge or not challenge.est_actif:
         raise HTTPException(
@@ -61,7 +69,6 @@ async def start_challenge_instance(
 
     now = datetime.now(timezone.utc)
 
-    # 2. Vérification d'une instance déjà active pour ce défi (idempotence)
     existing_instance_query = select(Instance).where(
         Instance.id_utilisateur == current_user.id_utilisateur,
         Instance.id_challenge == challenge_id,
@@ -74,9 +81,11 @@ async def start_challenge_instance(
             exp_date = exp_date.replace(tzinfo=timezone.utc)
         remaining = max(0, int((exp_date - now).total_seconds()))
         return {
-            "status": "running",
-            "statut": existing_instance.statut,
+            "id": existing_instance.id_instance,
+            "instance_id": existing_instance.id_instance,
             "id_instance": existing_instance.id_instance,
+            "status": "en_ligne" if existing_instance.statut == "en_ligne" else existing_instance.statut,
+            "statut": existing_instance.statut,
             "targetUrl": existing_instance.url_cible,
             "url_cible": existing_instance.url_cible,
             "port": existing_instance.port,
@@ -85,7 +94,6 @@ async def start_challenge_instance(
             "message": "Instance déjà active pour ce défi."
         }
 
-    # 3. Vérification du quota (max 2 instances actives par joueur)
     active_instances_count_query = select(func.count(Instance.id_instance)).where(
         Instance.id_utilisateur == current_user.id_utilisateur,
         Instance.statut.in_(["creation", "en_ligne"])
@@ -98,11 +106,9 @@ async def start_challenge_instance(
             detail=f"Quota atteint : {settings.MAX_INSTANCES_PER_USER} instances actives maximum par joueur. Veuillez arrêter une instance."
         )
 
-    # 4. Calcul du timeout initial de l'instance
     duree_min = challenge.duree_instance_min or 60
     date_expiration = now + timedelta(minutes=duree_min)
 
-    # 5. Réservation préalable en base (statut 'creation')
     temp_instance = Instance(
         id_utilisateur=current_user.id_utilisateur,
         id_challenge=challenge_id,
@@ -114,9 +120,15 @@ async def start_challenge_instance(
     try:
         await db.commit()
         await db.refresh(temp_instance)
-    except IntegrityError as e:
+    except (IntegrityError, DBAPIError) as e:
         await db.rollback()
         err_msg = str(e)
+        if "joueur_banni" in err_msg:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Joueur banni : lancement refusé.")
+        if "defi_inactif" in err_msg:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Défi désactivé.")
+        if "pas_de_conteneur" in err_msg:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Ce défi n'utilise pas de conteneur.")
         if "uq_instance_active_par_defi" in err_msg or "quota_instances" in err_msg:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
@@ -127,12 +139,10 @@ async def start_challenge_instance(
             detail="Impossible de créer l'instance : conflit d'état."
         )
 
-    # 6. Flag dynamique HMAC injecté dans l'environnement du conteneur
     flag_dynamique = None
     if challenge.type_flag == "dynamique":
         flag_dynamique = generate_dynamic_flag(current_user.id_utilisateur, challenge.id_challenge)
 
-    # 7. Instanciation du conteneur via docker_manager (mTLS VM 2 ou Docker local)
     try:
         docker_res = await docker_manager.start_instance(
             id_utilisateur=current_user.id_utilisateur,
@@ -143,9 +153,17 @@ async def start_challenge_instance(
             ttl_minutes=duree_min,
             port_interne=challenge.port_interne or 8080
         )
-        url_cible = docker_res.get("target_url") or docker_res.get("url_cible") or f"http://{temp_instance.id_instance}.chal.ctf.local"
         container_id = docker_res.get("container_id")
         port_vm2 = docker_res.get("port") or (31000 + (temp_instance.id_instance % 900))
+
+        if settings.ORCHESTRATOR_MODE == "remote":
+            url_cible = f"{settings.TRAEFIK_INSTANCE_SCHEME}://{temp_instance.id_instance}.{settings.INSTANCE_BASE_DOMAIN}"
+        else:
+            url_cible = (
+                docker_res.get("target_url")
+                or docker_res.get("url_cible")
+                or f"http://{temp_instance.id_instance}.{settings.INSTANCE_BASE_DOMAIN}"
+            )
 
         temp_instance.url_cible = url_cible
         temp_instance.container_id = container_id
@@ -155,19 +173,24 @@ async def start_challenge_instance(
     except Exception as e:
         logger.error(f"Erreur lancement conteneur pour #{temp_instance.id_instance}: {e}")
         temp_instance.statut = "erreur"
-        temp_instance.date_fin = datetime.now(timezone.utc)
+        temp_instance.date_fin = _safe_date_fin(temp_instance.date_lancement)
         await db.commit()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Échec du démarrage de l'environnement : {e}"
         )
 
-    remaining_seconds = int((temp_instance.date_expiration.replace(tzinfo=timezone.utc) - now).total_seconds())
+    exp_dt = temp_instance.date_expiration
+    if exp_dt.tzinfo is None:
+        exp_dt = exp_dt.replace(tzinfo=timezone.utc)
+    remaining_seconds = max(0, int((exp_dt - now).total_seconds()))
 
     return {
-        "status": "running",
-        "statut": "en_ligne",
+        "id": temp_instance.id_instance,
+        "instance_id": temp_instance.id_instance,
         "id_instance": temp_instance.id_instance,
+        "status": "en_ligne",
+        "statut": "en_ligne",
         "targetUrl": temp_instance.url_cible,
         "url_cible": temp_instance.url_cible,
         "port": temp_instance.port,
@@ -177,10 +200,16 @@ async def start_challenge_instance(
     }
 
 
-# Alias pour compatibilité frontend POST /api/instance/start
+# Route utilisée directement par frontend/src/services/challengeService.js : POST /api/instances
+@router.post(
+    "/instances",
+    dependencies=[Depends(rate_limit(max_requests=5, window_seconds=60, action="instance_start"))],
+    summary="Démarrer une instance (endpoint principal Frontend)"
+)
 @router.post(
     "/instance/start",
-    summary="Démarrer une instance (format alias frontend)",
+    dependencies=[Depends(rate_limit(max_requests=5, window_seconds=60, action="instance_start"))],
+    summary="Démarrer une instance (alias)",
     include_in_schema=False
 )
 async def start_instance_alias(
@@ -190,8 +219,56 @@ async def start_instance_alias(
 ) -> Any:
     challenge_id = payload.get("id_challenge") or payload.get("challenge_id")
     if not challenge_id:
-        raise HTTPException(status_code=400, detail="id_challenge requis")
+        raise HTTPException(status_code=400, detail="challenge_id (ou id_challenge) requis.")
     return await start_challenge_instance(int(challenge_id), current_user, db)
+
+
+async def _stop_instance_record(instance: Instance, db: AsyncSession) -> Any:
+    cid = instance.container_id or instance.url_cible
+    instance.statut = "arretee"
+    instance.date_fin = _safe_date_fin(instance.date_lancement)
+    await db.commit()
+
+    if cid:
+        try:
+            await docker_manager.stop_instance(cid)
+        except Exception as e:
+            logger.warning(f"Erreur arrêt conteneur {cid}: {e}")
+
+    return {
+        "id": instance.id_instance,
+        "id_instance": instance.id_instance,
+        "status": "arretee",
+        "statut": "arretee",
+        "message": "Instance arrêtée et détruite avec succès."
+    }
+
+
+@router.post(
+    "/instances/{instance_id}/stop",
+    summary="Arrêter une instance active par son ID d'instance (Frontend)"
+)
+async def stop_instance_by_id(
+    instance_id: int,
+    current_user: Utilisateur = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db)
+) -> Any:
+    """Arrête et détruit l'instance par son id_instance (avec fallback par id_challenge si besoin)."""
+    inst = await db.get(Instance, instance_id)
+    if inst and inst.id_utilisateur == current_user.id_utilisateur and inst.statut in ["creation", "en_ligne"]:
+        return await _stop_instance_record(inst, db)
+
+    # Fallback si le frontend a passé l'id_challenge
+    fallback_q = select(Instance).where(
+        Instance.id_utilisateur == current_user.id_utilisateur,
+        Instance.id_challenge == instance_id,
+        Instance.statut.in_(["creation", "en_ligne"])
+    )
+    fallback_inst = (await db.execute(fallback_q)).scalar_one_or_none()
+    if fallback_inst:
+        return await _stop_instance_record(fallback_inst, db)
+
+    return {"status": "arretee", "statut": "arretee", "message": "Aucune instance active trouvée."}
 
 
 @router.post(
@@ -211,26 +288,8 @@ async def stop_challenge_instance(
     )
     instance = (await db.execute(query)).scalar_one_or_none()
     if not instance:
-        return {"status": "stopped", "statut": "arretee", "message": "Aucune instance active trouvée."}
-
-    cid = instance.container_id or instance.url_cible
-    instance.statut = "arretee"
-    instance.date_fin = datetime.now(timezone.utc)
-    await db.commit()
-
-    # Destruction du conteneur via docker_manager
-    if cid:
-        try:
-            await docker_manager.stop_instance(cid)
-        except Exception as e:
-            logger.warning(f"Erreur arrêt conteneur {cid}: {e}")
-
-    return {
-        "status": "stopped",
-        "statut": "arretee",
-        "id_instance": instance.id_instance,
-        "message": "Instance arrêtée et détruite avec succès."
-    }
+        return {"status": "arretee", "statut": "arretee", "message": "Aucune instance active trouvée."}
+    return await _stop_instance_record(instance, db)
 
 
 @router.post(
@@ -259,7 +318,6 @@ async def extend_instance_duration(
     if lancement.tzinfo is None:
         lancement = lancement.replace(tzinfo=timezone.utc)
 
-    # Plafond strict de 3 heures (10800 secondes) depuis la date de lancement initiale
     nouvelle_expiration = instance.date_expiration
     if nouvelle_expiration.tzinfo is None:
         nouvelle_expiration = nouvelle_expiration.replace(tzinfo=timezone.utc)
@@ -274,22 +332,22 @@ async def extend_instance_duration(
     instance.date_expiration = nouvelle_expiration
     try:
         await db.commit()
-    except IntegrityError:
+    except (IntegrityError, DBAPIError):
         await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail="Plafond de 3 heures atteint (contrainte base ck_instance_duree_max)."
         )
 
-    # Synchronisation de la prolongation côté VM2 (si mode remote)
     if instance.container_id:
         await docker_manager.extend_instance(instance.container_id, minutes=30)
 
     remaining = max(0, int((nouvelle_expiration - now).total_seconds()))
     return {
-        "status": "extended",
-        "statut": instance.statut,
+        "id": instance.id_instance,
         "id_instance": instance.id_instance,
+        "status": instance.statut,
+        "statut": instance.statut,
         "expires_in": remaining,
         "date_expiration": instance.date_expiration,
         "message": "Instance prolongée de +30 minutes avec succès."
@@ -337,6 +395,7 @@ async def get_my_active_instances(
             exp_date = exp_date.replace(tzinfo=timezone.utc)
         remaining = max(0, int((exp_date - now).total_seconds()))
         instances_list.append({
+            "id": inst.id_instance,
             "id_instance": inst.id_instance,
             "id_challenge": inst.id_challenge,
             "challenge_title": chal_titre,
@@ -344,7 +403,7 @@ async def get_my_active_instances(
             "url_cible": inst.url_cible,
             "port": inst.port,
             "statut": inst.statut,
-            "status": "running" if inst.statut == "en_ligne" else inst.statut,
+            "status": inst.statut,
             "date_lancement": inst.date_lancement,
             "date_expiration": inst.date_expiration,
             "expires_in": remaining

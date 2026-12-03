@@ -9,7 +9,7 @@ challenges:
     slug: web-sqli-blind
     image: ctf/web-sqli-blind:1.0
     port_interne: 8080
-    mem_limit: 128m
+    mem_limit: 192m
     cpu_limit: "0.5"
     pids_limit: 128
     read_only: true
