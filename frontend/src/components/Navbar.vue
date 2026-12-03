@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 import { useNotificationStore } from '../stores/notificationStore'
+import { IS_DEMO_MODE } from '../config/env'
 
 const route = useRoute()
 const router = useRouter()
@@ -177,8 +178,9 @@ const handleLogout = () => {
               <span>{{ userStore.score }} pts</span>
             </div>
 
-            <!-- Role Toggle Switcher (Demo Quick Test) -->
+            <!-- Role Toggle Switcher (Strictly restricted to Demo Mode) -->
             <button
+              v-if="IS_DEMO_MODE"
               type="button"
               class="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded border text-[11px] font-mono transition-all cursor-pointer"
               :class="[

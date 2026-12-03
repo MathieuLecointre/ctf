@@ -50,3 +50,6 @@ __pycache__/
 htmlcov/
 *.db
 
+
+.env
+frontend/.env

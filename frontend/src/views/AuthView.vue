@@ -8,16 +8,39 @@ const route = useRoute()
 const userStore = useUserStore()
 
 const activeTab = ref('login') // 'login' | 'register'
-const email = ref('darkhack3r@upjv.local')
-const password = ref('••••••••••••')
+const email = ref('')
+const password = ref('')
 const usernameInput = ref('')
 const showPassword = ref(false)
 const errorMessage = ref('')
 
+function extractApiErrorMessage(err) {
+  const detail = err?.response?.data?.detail
+  if (typeof detail === 'string' && detail.trim()) {
+    return detail
+  }
+  if (Array.isArray(detail) && detail.length > 0) {
+    return detail.map((d) => d.msg || JSON.stringify(d)).join(' • ')
+  }
+  if (err?.response?.data?.message) {
+    return err.response.data.message
+  }
+  if (err?.response?.status === 401) {
+    return 'Email ou mot de passe incorrect.'
+  }
+  if (err?.response?.status === 422) {
+    return 'Données du formulaire invalides. Vérifiez les champs saisis.'
+  }
+  if (!err?.response) {
+    return 'Impossible de joindre le serveur d\'authentification.'
+  }
+  return 'Erreur lors de la tentative d\'authentification.'
+}
+
 const handleAuth = async () => {
   errorMessage.value = ''
 
-  if (!email.value) {
+  if (!email.value.trim()) {
     errorMessage.value = 'Veuillez saisir votre adresse email.'
     return
   }
@@ -27,15 +50,33 @@ const handleAuth = async () => {
   }
 
   try {
-    await userStore.login({
-      email: email.value,
-      username: usernameInput.value || email.value.split('@')[0]
-    })
-    // Redirect to requested page or home after successful authentication
+    if (activeTab.value === 'register') {
+      if (!usernameInput.value.trim()) {
+        errorMessage.value = 'Veuillez choisir un pseudo.'
+        return
+      }
+      await userStore.register({
+        email: email.value.trim(),
+        password: password.value,
+        username: usernameInput.value.trim()
+      })
+      if (!userStore.isAuthenticated) {
+        await userStore.login({
+          email: email.value.trim(),
+          password: password.value
+        })
+      }
+    } else {
+      await userStore.login({
+        email: email.value.trim(),
+        password: password.value
+      })
+    }
+
     const redirectPath = route.query.redirect || '/'
     router.push(redirectPath)
   } catch (err) {
-    errorMessage.value = 'Erreur lors de la tentative de connexion.'
+    errorMessage.value = extractApiErrorMessage(err)
   }
 }
 </script>
@@ -143,7 +184,7 @@ const handleAuth = async () => {
                 v-model="email"
                 type="email"
                 required
-                placeholder="root@u-picardie.fr"
+                placeholder="pseudo@ctf-upjv.test"
                 class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white placeholder-slate-600 rounded-lg pl-9 pr-4 py-2.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
               />
             </div>

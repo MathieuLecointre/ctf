@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onUnmounted } from 'vue'
+import { ref, computed, onMounted, onUnmounted } from 'vue'
 import challengeService, {
   INSTANCE_STATUS_META,
   normalizeInstanceStatus,
@@ -7,19 +7,45 @@ import challengeService, {
 } from '../services/challengeService'
 import { sharedChallenges, OFFICIAL_CATEGORIES } from '../data/mockChallenges'
 import { useNotificationStore } from '../stores/notificationStore'
+import { IS_DEMO_MODE } from '../config/env'
 
 const notifStore = useNotificationStore()
 
 // ==========================================
 // 1. DATA: ACTIVE CHALLENGES CATALOG (V1: web & fichier only, vpn excluded)
 // ==========================================
-const challenges = computed(() =>
-  sharedChallenges.value.filter((c) => c.isActive !== false && c.type_acces !== 'vpn')
-)
-const selectedChallenge = ref(challenges.value[0])
+const apiChallenges = ref([])
+const isLoadingChallenges = ref(false)
+const challengesLoadError = ref('')
+
+const challenges = computed(() => {
+  const source = IS_DEMO_MODE ? sharedChallenges.value : apiChallenges.value
+  return source.filter((c) => c.isActive !== false && c.type_acces !== 'vpn')
+})
+
+const selectedChallenge = ref(IS_DEMO_MODE ? (challenges.value[0] || null) : null)
 const selectedCategoryFilter = ref('ALL')
 const flagInput = ref('')
 const flagFeedback = ref({ message: '', type: '' })
+
+onMounted(async () => {
+  if (!IS_DEMO_MODE) {
+    isLoadingChallenges.value = true
+    challengesLoadError.value = ''
+    try {
+      apiChallenges.value = await challengeService.getChallenges()
+      if (challenges.value.length > 0) {
+        selectedChallenge.value = challenges.value[0]
+      }
+    } catch (err) {
+      challengesLoadError.value =
+        err?.response?.data?.detail || 'Impossible de charger le catalogue des défis depuis le serveur.'
+      apiChallenges.value = []
+    } finally {
+      isLoadingChallenges.value = false
+    }
+  }
+})
 
 const categoriesList = [
   { label: 'Tous', value: 'ALL' },
@@ -55,10 +81,12 @@ const getFallbackDurationSeconds = (chal) => ((chal?.timeoutMinutes || 60) * 60)
 
 // Check current challenge instance status (PostgreSQL v1.4 enum)
 const currentInstanceData = computed(() => {
+  if (!selectedChallenge.value) return null
   return runningInstances.value.get(selectedChallenge.value.id) || null
 })
 
 const currentInstanceStatus = computed(() => {
+  if (!selectedChallenge.value) return 'arretee'
   if (loadingChallengeIds.value.has(selectedChallenge.value.id)) return 'creation'
   if (currentInstanceData.value) return normalizeInstanceStatus(currentInstanceData.value.status || 'en_ligne')
   return lastStatusByChallenge.value.get(selectedChallenge.value.id) || 'arretee'
@@ -160,8 +188,16 @@ const startInstance = async () => {
       return
     }
 
-    // Resilient Fallback: backend offline, simulate 3s loading then activate
-    console.warn(`[Docker / Fallback] Backend indisponible (${err.message}). Déploiement en mode simulation locale.`)
+    if (!IS_DEMO_MODE) {
+      const apiErrMsg = err?.response?.data?.detail || err?.message || 'Erreur lors du démarrage de l\'instance.'
+      quotaAlertMessage.value = apiErrMsg
+      lastStatusByChallenge.value.set(chalId, 'erreur')
+      loadingChallengeIds.value.delete(chalId)
+      return
+    }
+
+    // Resilient Fallback: only in Demo Mode
+    console.warn(`[Docker / Demo Fallback] Backend indisponible (${err.message}). Déploiement en mode simulation locale.`)
 
     const fallbackDuration = getFallbackDurationSeconds(selectedChallenge.value)
     setTimeout(() => {
@@ -285,8 +321,14 @@ const extendInstance = async () => {
       return
     }
 
-    // Resilient fallback only when backend is unreachable
-    console.warn('[Docker / Extend Fallback] Prolongation en mode résilient.')
+    if (!IS_DEMO_MODE) {
+      const apiErrMsg = err?.response?.data?.detail || err?.message || 'Impossible de prolonger l\'instance.'
+      quotaAlertMessage.value = apiErrMsg
+      return
+    }
+
+    // Resilient fallback only in Demo Mode
+    console.warn('[Docker / Demo Extend Fallback] Prolongation en mode résilient.')
     instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
   }
 
@@ -351,6 +393,18 @@ onUnmounted(() => {
 
 <template>
   <div class="space-y-8 font-inter text-slate-100 py-2">
+    <!-- Loading / Error / Empty state when no challenge is loaded in production -->
+    <div v-if="isLoadingChallenges" class="py-16 text-center font-mono text-xs text-[#7ec8ff]">
+      Chargement du catalogue des défis...
+    </div>
+    <div v-else-if="challengesLoadError" class="bg-[#ff3e3e]/10 border border-[#ff3e3e]/50 rounded-lg p-6 text-center font-mono text-xs text-[#ff3e3e]">
+      {{ challengesLoadError }}
+    </div>
+    <div v-else-if="!selectedChallenge" class="bg-[#162545]/40 border border-[#333f59] rounded-lg p-12 text-center font-mono text-xs text-slate-400">
+      Aucun défi actif disponible dans le catalogue pour le moment.
+    </div>
+
+    <template v-else>
     <!-- Breadcrumb: 100% Web HTTPS Scope -->
     <nav class="flex items-center space-x-2 text-xs font-mono font-semibold uppercase tracking-wider text-[#7ec8ff]">
       <span class="text-slate-400">CATALOGUE</span>
@@ -854,5 +908,6 @@ onUnmounted(() => {
         </template>
       </div>
     </div>
+    </template>
   </div>
 </template>

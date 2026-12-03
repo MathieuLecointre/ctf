@@ -1,15 +1,26 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { sharedChallenges, OFFICIAL_CATEGORIES, POINTS_BY_DIFFICULTY } from '../data/mockChallenges'
 import challengeService from '../services/challengeService'
 import { useNotificationStore } from '../stores/notificationStore'
+import { IS_DEMO_MODE } from '../config/env'
 
 const notifStore = useNotificationStore()
 
-// State: Shared reactive challenges list (synchronized with player catalog)
-const challengesList = sharedChallenges
+// State: Real API list in production, shared mock list only in Demo Mode
+const challengesList = IS_DEMO_MODE ? sharedChallenges : ref([])
 const searchQuery = ref('')
 const selectedCategory = ref('ALL')
+
+onMounted(async () => {
+  if (!IS_DEMO_MODE) {
+    try {
+      challengesList.value = await challengeService.getChallenges()
+    } catch (err) {
+      challengesList.value = []
+    }
+  }
+})
 
 // Modal & Form State
 const isModalOpen = ref(false)
