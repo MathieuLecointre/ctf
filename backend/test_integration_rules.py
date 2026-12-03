@@ -177,7 +177,7 @@ def test_traefik_provider_config():
     assert services["svc-chal-42"]["loadBalancer"]["servers"][0]["url"] == f"http://{settings.VM2_WIREGUARD_IP}:31001"
 
     empty_cfg = build_traefik_dynamic_config([])
-    assert empty_cfg == {"http": {"routers": {}, "services": {}}}
+    assert empty_cfg == {}, f"Expected empty dict {{}} for Traefik, got {empty_cfg}"
     print("  ✅ Configuration dynamique /internal/traefik validée.")
 
 

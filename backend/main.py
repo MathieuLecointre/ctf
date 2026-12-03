@@ -55,6 +55,9 @@ def build_traefik_dynamic_config(instances: Iterable[Instance]) -> Dict[str, Any
             }
         }
 
+    if not routers:
+        return {}
+
     return {"http": {"routers": routers, "services": services}}
 
 
