@@ -99,6 +99,8 @@ def test_fastapi_routes():
     assert "/api/auth/login" in paths
     assert "/api/challenges" in paths
     assert "/api/instances" in paths
+    assert "get" in openapi_schema["paths"]["/api/instances"], "GET /api/instances required by frontend challengeService.getInstances()"
+    assert "post" in openapi_schema["paths"]["/api/instances"], "POST /api/instances required by frontend challengeService.startInstance()"
     assert "/api/instances/{instance_id}/stop" in paths
     assert "/api/instances/{instance_id}/extend" in paths
     assert "/api/admin/challenges/{challenge_id}/status" in paths

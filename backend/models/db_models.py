@@ -147,7 +147,7 @@ class Challenge(Base):
         default="web"
     )
     fichier_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-    port_interne: Mapped[int] = mapped_column(Integer, nullable=False, default=80)
+    port_interne: Mapped[int] = mapped_column(Integer, nullable=False, default=8080)
     duree_instance_min: Mapped[int] = mapped_column(
         Integer,
         CheckConstraint("duree_instance_min >= 5 AND duree_instance_min <= 180", name="ck_challenge_duree"),

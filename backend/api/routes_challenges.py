@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import hashlib
 import ipaddress
+import logging
 from typing import Any, List, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy import func, select
@@ -30,6 +31,7 @@ from backend.models.schemas import (
 from backend.services.docker_manager import docker_manager
 from backend.services.websocket_mgr import scoreboard_ws_manager
 
+logger = logging.getLogger("ctf.challenges")
 router = APIRouter(tags=["Challenges"])
 
 
@@ -329,9 +331,17 @@ async def submit_challenge_flag(
         await db.commit()
         if cid:
             try:
-                await docker_manager.stop_instance(cid)
-            except Exception:
-                pass
+                stopped = await docker_manager.stop_instance(cid)
+                if not stopped:
+                    logger.warning(
+                        f"Arrêt auto après flag : l'orchestrateur a retourné False pour le conteneur {cid} "
+                        f"(instance #{active_inst.id_instance}, user #{current_user.id_utilisateur})."
+                    )
+            except Exception as stop_err:
+                logger.warning(
+                    f"Arrêt auto après flag : échec DELETE conteneur {cid} "
+                    f"(instance #{active_inst.id_instance}, user #{current_user.id_utilisateur}) : {stop_err}"
+                )
 
     try:
         await scoreboard_ws_manager.notify_flag_solved(
@@ -340,8 +350,8 @@ async def submit_challenge_flag(
             points=points_awarded,
             is_first_blood=is_first_blood
         )
-    except Exception:
-        pass
+    except Exception as ws_err:
+        logger.warning(f"Notification WebSocket échouée après validation (user #{current_user.id_utilisateur}) : {ws_err}")
 
     return {
         "is_valid": True,

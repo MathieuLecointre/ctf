@@ -177,7 +177,7 @@ async def start_challenge_instance(
         await db.commit()
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Échec du démarrage de l'environnement : {e}"
+            detail="Échec du démarrage de l'environnement du défi. Veuillez réessayer."
         )
 
     exp_dt = temp_instance.date_expiration
@@ -369,6 +369,10 @@ async def restart_challenge_instance(
 
 
 @router.get(
+    "/instances",
+    summary="Liste des instances actives du joueur (Frontend)"
+)
+@router.get(
     "/instances/my-instances",
     summary="Liste des instances actives du joueur"
 )
@@ -396,7 +400,9 @@ async def get_my_active_instances(
         remaining = max(0, int((exp_date - now).total_seconds()))
         instances_list.append({
             "id": inst.id_instance,
+            "instance_id": inst.id_instance,
             "id_instance": inst.id_instance,
+            "challenge_id": inst.id_challenge,
             "id_challenge": inst.id_challenge,
             "challenge_title": chal_titre,
             "targetUrl": inst.url_cible,

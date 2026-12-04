@@ -1,4 +1,5 @@
 from datetime import datetime, timezone, timedelta
+import logging
 from typing import Any, List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import func, select, text
@@ -26,6 +27,7 @@ from backend.models.schemas import (
 )
 from backend.services.docker_manager import docker_manager
 
+logger = logging.getLogger("ctf.admin")
 router = APIRouter(prefix="/admin", tags=["Administration & Monitoring"])
 
 
@@ -124,13 +126,22 @@ async def toggle_ban_user(
         instances = (await db.execute(active_instances_q)).scalars().all()
         for inst in instances:
             cid = inst.container_id or inst.url_cible
+            lancement = inst.date_lancement
+            if lancement and lancement.tzinfo is None:
+                lancement = lancement.replace(tzinfo=timezone.utc)
             inst.statut = "arretee"
-            inst.date_fin = now
+            inst.date_fin = max(now, lancement) if lancement else now
             if cid:
                 try:
-                    await docker_manager.stop_instance(cid)
-                except Exception:
-                    pass
+                    stopped = await docker_manager.stop_instance(cid)
+                    if not stopped:
+                        logger.warning(
+                            f"Ban user #{user_id} : arrêt conteneur {cid} (instance #{inst.id_instance}) retourné False."
+                        )
+                except Exception as stop_err:
+                    logger.warning(
+                        f"Ban user #{user_id} : échec arrêt conteneur {cid} (instance #{inst.id_instance}) : {stop_err}"
+                    )
 
     await db.commit()
     return {"success": True, "user_id": user_id, "action": action, "est_banni": user.est_banni}
@@ -200,6 +211,8 @@ async def get_infrastructure_monitoring(
     """
     now = datetime.now(timezone.utc)
     active_containers_list = []
+    total_ram_mo = 0
+    total_cpu = 0.0
 
     try:
         # Essai via vue optimisée PostgreSQL v_instances_actives
@@ -221,6 +234,9 @@ async def get_infrastructure_monitoring(
                 expiration = expiration.replace(tzinfo=timezone.utc)
             remaining = max(0, int((expiration - now).total_seconds())) if expiration else 0
 
+            total_ram_mo += int(r[9] or 128)
+            total_cpu += float(r[10] or 0.5)
+
             active_containers_list.append(AdminInfrastructureContainer(
                 id_instance=r[0],
                 id_utilisateur=0,
@@ -235,13 +251,13 @@ async def get_infrastructure_monitoring(
     except Exception:
         # Fallback ORM
         fallback_query = (
-            select(Instance, Utilisateur.pseudo, Challenge.titre)
+            select(Instance, Utilisateur.pseudo, Challenge.titre, Challenge.ram_max_mo, Challenge.cpu_max)
             .join(Utilisateur, Instance.id_utilisateur == Utilisateur.id_utilisateur)
             .join(Challenge, Instance.id_challenge == Challenge.id_challenge)
             .where(Instance.statut.in_(["creation", "en_ligne", "running"]))
         )
         results = (await db.execute(fallback_query)).all()
-        for inst, user_pseudo, chal_titre in results:
+        for inst, user_pseudo, chal_titre, ram_mo, cpu_val in results:
             inst_date = inst.date_lancement
             if inst_date.tzinfo is None:
                 inst_date = inst_date.replace(tzinfo=timezone.utc)
@@ -251,6 +267,9 @@ async def get_infrastructure_monitoring(
             if exp_date.tzinfo is None:
                 exp_date = exp_date.replace(tzinfo=timezone.utc)
             remaining = max(0, int((exp_date - now).total_seconds()))
+
+            total_ram_mo += int(ram_mo or 128)
+            total_cpu += float(cpu_val or 0.5)
 
             active_containers_list.append(AdminInfrastructureContainer(
                 id_instance=inst.id_instance,
@@ -265,8 +284,7 @@ async def get_infrastructure_monitoring(
             ))
 
     total_active = len(active_containers_list)
-    total_ram_mo = total_active * 256
-    total_cpu = round(total_active * 0.5, 2)
+    total_cpu = round(total_cpu, 2)
 
     return AdminInfrastructureStats(
         total_conteneurs_actifs=total_active,
