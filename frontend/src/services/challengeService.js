@@ -130,6 +130,25 @@ export const challengeService = {
   },
 
   /**
+   * Fetch active instances for the current authenticated user
+   * Endpoint: GET /instances
+   * @returns {Promise<Array>} Normalized list of active instances
+   */
+  async getInstances() {
+    const response = await api.get('/instances')
+    const list = Array.isArray(response.data) ? response.data : (response.data?.instances || [])
+    return list.map((data) => ({
+      ...data,
+      id: data.id || data.instance_id,
+      challenge_id: data.challenge_id || data.challengeId || data.defi_id,
+      status: normalizeInstanceStatus(data.status || data.statut || 'en_ligne'),
+      targetUrl: data.targetUrl || data.url_cible || data.url,
+      date_expiration: data.date_expiration || data.expires_at || null,
+      expires_in: computeRemainingSeconds(data)
+    }))
+  },
+
+  /**
    * Start a dedicated Docker container instance for a given challenge
    * Endpoint: POST /instances
    * Propagates 409 Conflict errors explicitly (max 2 active instances quota)

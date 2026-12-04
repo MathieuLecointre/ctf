@@ -20,6 +20,7 @@ const router = createRouter({
       path: '/challenges',
       name: 'challenges',
       component: ChallengesView,
+      meta: { requiresAuth: true },
     },
     {
       path: '/scoreboard',
@@ -56,7 +57,8 @@ router.beforeEach((to, from, next) => {
   const userStore = useUserStore()
 
   // 1. Authentication check
-  if (to.meta.requiresAuth && !userStore.isAuthenticated) {
+  const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'))
+  if (to.meta.requiresAuth && (!userStore.isAuthenticated || !hasToken)) {
     console.warn(`[Router / Guard] Accès refusé à ${to.path}. Redirection vers /login.`)
     return next({ name: 'login', query: { redirect: to.fullPath } })
   }

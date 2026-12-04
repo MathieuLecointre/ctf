@@ -73,8 +73,10 @@ const handleAuth = async () => {
       })
     }
 
-    const redirectPath = route.query.redirect || '/'
-    router.push(redirectPath)
+    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+    const safeRedirect =
+      rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/challenges'
+    router.push(safeRedirect)
   } catch (err) {
     errorMessage.value = extractApiErrorMessage(err)
   }

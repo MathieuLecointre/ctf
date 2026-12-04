@@ -7,9 +7,12 @@ import challengeService, {
 } from '../services/challengeService'
 import { sharedChallenges, OFFICIAL_CATEGORIES } from '../data/mockChallenges'
 import { useNotificationStore } from '../stores/notificationStore'
+import { useUserStore } from '../stores/userStore'
+import wsService from '../services/wsService'
 import { IS_DEMO_MODE } from '../config/env'
 
 const notifStore = useNotificationStore()
+const userStore = useUserStore()
 
 // ==========================================
 // 1. DATA: ACTIVE CHALLENGES CATALOG (V1: web & fichier only, vpn excluded)
@@ -28,7 +31,13 @@ const selectedCategoryFilter = ref('ALL')
 const flagInput = ref('')
 const flagFeedback = ref({ message: '', type: '' })
 
+let unsubscribeWs = null
+
 onMounted(async () => {
+  unsubscribeWs = wsService.onMessage((event) => {
+    handleRealtimeValidationEvent(event)
+  })
+
   if (!IS_DEMO_MODE) {
     isLoadingChallenges.value = true
     challengesLoadError.value = ''
@@ -37,6 +46,7 @@ onMounted(async () => {
       if (challenges.value.length > 0) {
         selectedChallenge.value = challenges.value[0]
       }
+      await syncActiveInstances()
     } catch (err) {
       challengesLoadError.value =
         err?.response?.data?.detail || 'Impossible de charger le catalogue des défis depuis le serveur.'
@@ -60,19 +70,137 @@ const filteredChallenges = computed(() => {
 })
 
 const selectChallenge = (chal) => {
+  clearActiveTimer()
   selectedChallenge.value = chal
   flagInput.value = ''
   flagFeedback.value = { message: '', type: '' }
+  quotaAlertMessage.value = ''
+
+  const existing = runningInstances.value.get(chal.id)
+  if (existing && (existing.status === 'creation' || existing.status === 'en_ligne') && existing.date_expiration) {
+    startActiveCountdown(chal.id)
+  }
 }
 
 // ==========================================
 // 2. DOCKER INSTANCES MANAGEMENT & QUOTA (MAX 2)
 // ==========================================
-// Map: challengeId -> { id, status, remainingSeconds, timerInterval, targetUrl }
+// Map: challengeId -> { id, status, date_expiration, remainingSeconds, targetUrl }
 const runningInstances = ref(new Map())
 const loadingChallengeIds = ref(new Set())
 const lastStatusByChallenge = ref(new Map()) // Tracks 'arretee' | 'expiree' | 'erreur'
 const quotaAlertMessage = ref('')
+let activeTimerInterval = null
+
+function clearActiveTimer() {
+  if (activeTimerInterval) {
+    clearInterval(activeTimerInterval)
+    activeTimerInterval = null
+  }
+}
+
+function startActiveCountdown(chalId) {
+  clearActiveTimer()
+  const instance = runningInstances.value.get(chalId)
+  if (!instance || !instance.date_expiration) return
+  if (instance.status !== 'creation' && instance.status !== 'en_ligne') return
+
+  const updateTick = () => {
+    const current = runningInstances.value.get(chalId)
+    if (!current || !current.date_expiration) {
+      clearActiveTimer()
+      return
+    }
+    const remaining = computeRemainingSeconds({ date_expiration: current.date_expiration }, 0)
+    current.remainingSeconds = remaining
+
+    if (remaining <= 0) {
+      clearActiveTimer()
+      runningInstances.value.delete(chalId)
+      lastStatusByChallenge.value.set(chalId, 'expiree')
+      const chalObj = challenges.value.find((c) => c.id === chalId)
+      notifStore.addNotification({
+        id: Date.now(),
+        title: 'INSTANCE EXPIRÉE',
+        category: 'FIRST_BLOOD',
+        message: `L'instance pour "${chalObj?.title || chalId}" a expiré.`,
+        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      })
+    }
+  }
+
+  updateTick()
+  if (runningInstances.value.has(chalId)) {
+    activeTimerInterval = setInterval(updateTick, 1000)
+  }
+}
+
+function markInstanceStoppedLocally(chalId, endStatus = 'arretee') {
+  if (selectedChallenge.value?.id === chalId) {
+    clearActiveTimer()
+  }
+  runningInstances.value.delete(chalId)
+  lastStatusByChallenge.value.set(chalId, endStatus)
+}
+
+async function syncActiveInstances() {
+  if (IS_DEMO_MODE) return
+  try {
+    const list = await challengeService.getInstances()
+    const nextMap = new Map()
+    for (const inst of list) {
+      const chalId = inst.challenge_id
+      if (chalId && (inst.status === 'creation' || inst.status === 'en_ligne')) {
+        const exp =
+          inst.date_expiration ||
+          new Date(Date.now() + (inst.expires_in || INITIAL_DURATION_SECONDS) * 1000).toISOString()
+        nextMap.set(chalId, {
+          id: inst.id || chalId,
+          status: inst.status,
+          date_expiration: exp,
+          remainingSeconds: computeRemainingSeconds({ date_expiration: exp }, 0),
+          targetUrl: inst.targetUrl
+        })
+      }
+    }
+    runningInstances.value = nextMap
+    if (selectedChallenge.value && nextMap.has(selectedChallenge.value.id)) {
+      startActiveCountdown(selectedChallenge.value.id)
+    } else {
+      clearActiveTimer()
+    }
+  } catch {
+    // Silent if /instances list endpoint is unavailable
+  }
+}
+
+function handleRealtimeValidationEvent(event) {
+  if (!event || !event.data) return
+  const isValidation =
+    (event.type === 'NOTIFICATION' && (event.data.category === 'FLAG_SOLVED' || event.data.category === 'FIRST_BLOOD')) ||
+    event.type === 'SCORE_UPDATE' ||
+    event.type === 'FLAG_VALIDATED'
+
+  if (!isValidation) return
+
+  const eventUser = event.data.player || event.data.username
+  if (userStore.isAuthenticated && eventUser && eventUser !== userStore.username) {
+    return
+  }
+
+  const eventChalRef = event.data.challenge_id || event.data.challenge || event.data.challengeTitle
+  for (const chalId of runningInstances.value.keys()) {
+    const chalObj = challenges.value.find((c) => c.id === chalId)
+    if (
+      eventChalRef === chalId ||
+      (chalObj && eventChalRef && chalObj.title === eventChalRef)
+    ) {
+      markInstanceStoppedLocally(chalId, 'arretee')
+      syncActiveInstances()
+      break
+    }
+  }
+}
 
 const MAX_DURATION_SECONDS = 10800 // 3 hours ceiling (10800s)
 const INITIAL_DURATION_SECONDS = 3600 // 60 minutes default fallback
@@ -160,7 +288,12 @@ const startInstance = async () => {
     console.info('[Docker / API] Instance déployée avec succès:', res)
 
     const targetUrl = res?.targetUrl || res?.url_cible || res?.url || selectedChallenge.value.targetUrl
-    const expiresIn = computeRemainingSeconds(res, getFallbackDurationSeconds(selectedChallenge.value))
+    const expiresAt =
+      res?.date_expiration ||
+      res?.expires_at ||
+      new Date(
+        Date.now() + computeRemainingSeconds(res, getFallbackDurationSeconds(selectedChallenge.value)) * 1000
+      ).toISOString()
     const status = normalizeInstanceStatus(res?.status || 'en_ligne')
 
     if (status === 'erreur') {
@@ -170,7 +303,7 @@ const startInstance = async () => {
       return
     }
 
-    createLocalInstance(chalId, targetUrl, expiresIn, res?.id || chalId, status)
+    createLocalInstance(chalId, targetUrl, expiresAt, res?.id || chalId, status)
   } catch (err) {
     // 409 Conflict: Do NOT fall back to mock — display backend error explicitly
     if (err.isQuotaExceeded || err.isConflict || err.status === 409) {
@@ -201,7 +334,8 @@ const startInstance = async () => {
 
     const fallbackDuration = getFallbackDurationSeconds(selectedChallenge.value)
     setTimeout(() => {
-      createLocalInstance(chalId, selectedChallenge.value.targetUrl, fallbackDuration, chalId, 'en_ligne')
+      const exp = new Date(Date.now() + fallbackDuration * 1000).toISOString()
+      createLocalInstance(chalId, selectedChallenge.value.targetUrl, exp, chalId, 'en_ligne')
     }, 3000)
   }
 }
@@ -209,7 +343,7 @@ const startInstance = async () => {
 function createLocalInstance(
   chalId,
   url,
-  initialSeconds = INITIAL_DURATION_SECONDS,
+  dateExpiration,
   instanceId = chalId,
   status = 'en_ligne'
 ) {
@@ -217,32 +351,22 @@ function createLocalInstance(
   lastStatusByChallenge.value.delete(chalId)
   quotaAlertMessage.value = ''
 
+  const expIso =
+    dateExpiration || new Date(Date.now() + INITIAL_DURATION_SECONDS * 1000).toISOString()
+
   const instanceObj = {
     id: instanceId,
     status: normalizeInstanceStatus(status),
-    remainingSeconds: initialSeconds,
-    targetUrl: url,
-    timerInterval: null
+    date_expiration: expIso,
+    remainingSeconds: computeRemainingSeconds({ date_expiration: expIso }, 0),
+    targetUrl: url
   }
 
-  // Start real-time countdown interval (ticks each second)
-  instanceObj.timerInterval = setInterval(() => {
-    if (instanceObj.remainingSeconds > 0) {
-      instanceObj.remainingSeconds--
-    } else {
-      // Countdown expired: automatically teardown instance and mark as 'expiree'
-      stopInstance(chalId, 'expiree')
-      notifStore.addNotification({
-        id: Date.now(),
-        title: 'INSTANCE EXPIRÉE',
-        category: 'FIRST_BLOOD',
-        message: `L'instance pour "${selectedChallenge.value.title}" a expiré et a été arrêtée.`,
-        timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      })
-    }
-  }, 1000)
-
   runningInstances.value.set(chalId, instanceObj)
+
+  if (selectedChallenge.value?.id === chalId) {
+    startActiveCountdown(chalId)
+  }
 
   // Success Notification
   notifStore.addNotification({
@@ -257,14 +381,12 @@ function createLocalInstance(
 /**
  * Stop Docker Instance
  */
-const stopInstance = async (chalId = selectedChallenge.value.id, targetEndStatus = 'arretee') => {
+const stopInstance = async (chalId = selectedChallenge.value?.id, targetEndStatus = 'arretee') => {
+  if (!chalId) return
   const instance = runningInstances.value.get(chalId)
   const instanceId = instance?.id || chalId
-  if (instance && instance.timerInterval) {
-    clearInterval(instance.timerInterval)
-  }
-  runningInstances.value.delete(chalId)
-  lastStatusByChallenge.value.set(chalId, targetEndStatus)
+
+  markInstanceStoppedLocally(chalId, targetEndStatus)
   quotaAlertMessage.value = ''
 
   try {
@@ -300,11 +422,20 @@ const extendInstance = async () => {
 
   try {
     const res = await challengeService.extendInstance(instance.id || chalId)
-    const updatedSeconds = computeRemainingSeconds(
-      res,
-      Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
+    const newExp =
+      res?.date_expiration ||
+      res?.expires_at ||
+      new Date(
+        Date.now() +
+          Math.min(MAX_DURATION_SECONDS, computeRemainingSeconds(res, instance.remainingSeconds + 1800)) * 1000
+      ).toISOString()
+
+    instance.date_expiration = newExp
+    instance.remainingSeconds = Math.min(
+      MAX_DURATION_SECONDS,
+      computeRemainingSeconds({ date_expiration: newExp }, instance.remainingSeconds + 1800)
     )
-    instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, updatedSeconds)
+    startActiveCountdown(chalId)
   } catch (err) {
     // 409 Conflict: Do NOT fall back to mock — display backend error explicitly
     if (err.isConflict || err.status === 409) {
@@ -329,7 +460,10 @@ const extendInstance = async () => {
 
     // Resilient fallback only in Demo Mode
     console.warn('[Docker / Demo Extend Fallback] Prolongation en mode résilient.')
-    instance.remainingSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
+    const nextSeconds = Math.min(MAX_DURATION_SECONDS, instance.remainingSeconds + 1800)
+    instance.date_expiration = new Date(Date.now() + nextSeconds * 1000).toISOString()
+    instance.remainingSeconds = nextSeconds
+    startActiveCountdown(chalId)
   }
 
   notifStore.addNotification({
@@ -353,13 +487,29 @@ const submitFlag = async () => {
     return
   }
 
+  const chalId = selectedChallenge.value.id
+
   try {
-    const result = await challengeService.submitFlag(selectedChallenge.value.id, flagInput.value)
-    if (result.is_valid) {
+    const result = await challengeService.submitFlag(chalId, flagInput.value)
+    const isValid = Boolean(result?.is_valid || result?.valid || result?.status === 'valid')
+    if (isValid) {
       flagFeedback.value = {
         message: `Bravo ! Flag valide (+${selectedChallenge.value.points} pts)`,
         type: 'success'
       }
+
+      // Immediately stop local instance timer and mark as 'arretee' (backend destroys VM2 container)
+      if (runningInstances.value.has(chalId) || loadingChallengeIds.value.has(chalId)) {
+        loadingChallengeIds.value.delete(chalId)
+        markInstanceStoppedLocally(chalId, 'arretee')
+      }
+
+      if (userStore.isAuthenticated) {
+        userStore.addSolvedChallenge(selectedChallenge.value)
+      }
+
+      await syncActiveInstances()
+
       notifStore.addNotification({
         id: Date.now(),
         title: 'FLAG VALIDÉ !',
@@ -369,24 +519,23 @@ const submitFlag = async () => {
       })
     } else {
       flagFeedback.value = {
-        message: 'Flag incorrect. Analysez attentivement les indices et les requêtes HTTP.',
+        message: result?.message || 'Flag incorrect. Analysez attentivement les indices et les requêtes HTTP.',
         type: 'error'
       }
     }
   } catch (err) {
     flagFeedback.value = {
-      message: 'Erreur lors de la validation du flag.',
+      message: err?.response?.data?.detail || 'Erreur lors de la validation du flag.',
       type: 'error'
     }
   }
 }
 
-// Cleanup all active timers on unmount
+// Cleanup active timer & WebSocket subscription on unmount
 onUnmounted(() => {
-  for (const instance of runningInstances.value.values()) {
-    if (instance.timerInterval) {
-      clearInterval(instance.timerInterval)
-    }
+  clearActiveTimer()
+  if (unsubscribeWs) {
+    unsubscribeWs()
   }
 })
 </script>
