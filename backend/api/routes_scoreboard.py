@@ -1,5 +1,5 @@
 from typing import Any, List
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -151,16 +151,19 @@ async def get_scoreboard_weekly(db: AsyncSession = Depends(get_db)) -> Any:
     "/scoreboard/live",
     summary="Flux d'activité récent en direct (vue v_activite_recente)"
 )
-async def get_live_activity(limit: int = 15, db: AsyncSession = Depends(get_db)) -> Any:
+async def get_live_activity(
+    limit: int = Query(15, ge=1, le=100),
+    db: AsyncSession = Depends(get_db)
+) -> Any:
     """Retourne les dernières validations enregistrées sur la plateforme."""
     try:
-        query = text(f"""
+        query = text("""
             SELECT date_soumission, id_utilisateur, pseudo, id_challenge, titre, categorie, points_attribues
             FROM v_activite_recente
             ORDER BY date_soumission DESC
-            LIMIT {limit}
+            LIMIT :limit
         """)
-        res = await db.execute(query)
+        res = await db.execute(query, {"limit": limit})
         rows = res.fetchall()
         return [{
             "date": r[0],
