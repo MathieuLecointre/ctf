@@ -70,8 +70,14 @@ export function computeRemainingSeconds(data, fallbackSeconds = 3600) {
  */
 function normalizeChallenge(chal) {
   if (!chal) return chal
+  const rawAuthor = chal.author || chal.auteur || ''
+  const rawSolvedPercent =
+    chal.solvedPercent ?? chal.taux_reussite ?? chal.solve_rate ?? chal.completion_rate ?? null
   return {
     ...chal,
+    author: typeof rawAuthor === 'string' ? rawAuthor.trim() : '',
+    solvedPercent: typeof rawSolvedPercent === 'number' ? rawSolvedPercent : null,
+    borderAccent: chal.borderAccent || 'border-[#333f59]',
     type_acces: chal.type_acces || chal.accessType || 'web',
     fichier_url: chal.fichier_url ?? chal.fileUrl ?? null,
     isActive: chal.isActive ?? chal.is_active ?? true,

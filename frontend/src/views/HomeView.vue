@@ -148,8 +148,13 @@ const leaderboard = computed(() => {
 
       <!-- Hero Subtitle -->
       <p class="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-        Plus de 40 challenges réels — web, cryptographie, forensic, reverse engineering, scénarios complets.<br />
-        Instances Docker isolées, indices progressifs, classements mensuels. 100% gratuit, 0% de blabla.
+        <template v-if="!IS_DEMO_MODE && realChallenges.length > 0">
+          {{ realChallenges.length }} challenges techniques et réalistes en conditions isolées — web, cryptographie, forensic et scénarios complets.<br />
+        </template>
+        <template v-else>
+          Des challenges techniques et réalistes en conditions isolées — web, cryptographie, forensic et scénarios complets.<br />
+        </template>
+        Instances Docker isolées, suivi de progression, classements en temps réel. 100% gratuit, 0% de blabla.
       </p>
 
       <!-- Action Buttons -->

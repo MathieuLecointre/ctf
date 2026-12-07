@@ -7,6 +7,7 @@ import ToastNotification from './components/ToastNotification.vue'
 import wsService from './services/wsService'
 import { useNotificationStore } from './stores/notificationStore'
 import { useUserStore } from './stores/userStore'
+import { IS_DEMO_MODE } from './config/env'
 
 const notifStore = useNotificationStore()
 const userStore = useUserStore()
@@ -19,9 +20,14 @@ onMounted(() => {
     if (event.type === 'NOTIFICATION' && event.data) {
       notifStore.addNotification(event.data)
     } else if (event.type === 'SCORE_UPDATE' && event.data) {
-      // If the current authenticated user's score was updated, synchronize reactive store
-      if (userStore.isAuthenticated && userStore.username === event.data.username) {
-        userStore.score += event.data.pointsAdded
+      const targetUser = event.data.username || event.data.player
+      if (userStore.isAuthenticated && targetUser === userStore.username) {
+        const serverTotal = event.data.new_score ?? event.data.score ?? event.data.total_points
+        if (typeof serverTotal === 'number') {
+          userStore.setScore(serverTotal)
+        } else if (!IS_DEMO_MODE) {
+          userStore.fetchProfile().catch(() => {})
+        }
       }
     }
   })

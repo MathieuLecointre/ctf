@@ -183,8 +183,15 @@ export const useUserStore = defineStore('user', () => {
     }
   }
 
-  function addSolvedChallenge(challenge) {
-    if (!solvedChallenges.value.some((c) => c.id === challenge.id)) {
+  function setScore(newScore) {
+    if (typeof newScore === 'number' && !Number.isNaN(newScore)) {
+      score.value = newScore
+    }
+  }
+
+  function addSolvedChallenge(challenge, newAbsoluteScore = null) {
+    const alreadySolved = solvedChallenges.value.some((c) => c.id === challenge.id)
+    if (!alreadySolved) {
       solvedChallenges.value.unshift({
         id: challenge.id,
         title: challenge.title,
@@ -194,6 +201,11 @@ export const useUserStore = defineStore('user', () => {
         solvedAt: "À l'instant",
         badgeColor: challenge.badgeColor || 'text-emerald-400 bg-emerald-500/10 border-emerald-500/30'
       })
+    }
+
+    if (typeof newAbsoluteScore === 'number' && !Number.isNaN(newAbsoluteScore)) {
+      score.value = newAbsoluteScore
+    } else if (IS_DEMO_MODE && !alreadySolved) {
       score.value += challenge.points
     }
   }
@@ -229,6 +241,7 @@ export const useUserStore = defineStore('user', () => {
     toggleRole,
     fetchProfile,
     fetchMe: fetchProfile,
+    setScore,
     addSolvedChallenge
   }
 })

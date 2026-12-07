@@ -505,7 +505,11 @@ const submitFlag = async () => {
       }
 
       if (userStore.isAuthenticated) {
-        userStore.addSolvedChallenge(selectedChallenge.value)
+        const serverScore = result?.new_score ?? result?.score ?? result?.total_points
+        userStore.addSolvedChallenge(selectedChallenge.value, serverScore)
+        if (typeof serverScore !== 'number' && !IS_DEMO_MODE) {
+          userStore.fetchProfile().catch(() => {})
+        }
       }
 
       await syncActiveInstances()
@@ -605,8 +609,11 @@ onUnmounted(() => {
               {{ selectedChallenge.points }} PTS
             </div>
 
-            <!-- Author Badge -->
-            <div class="px-3 py-1 rounded bg-[#162545] border border-[#333f59] text-slate-400 uppercase">
+            <!-- Author Badge (hidden if API returns no author) -->
+            <div
+              v-if="selectedChallenge.author"
+              class="px-3 py-1 rounded bg-[#162545] border border-[#333f59] text-slate-400 uppercase"
+            >
               PAR : <span class="text-slate-200">{{ selectedChallenge.author }}</span>
             </div>
           </div>
@@ -701,28 +708,28 @@ onUnmounted(() => {
                 chal.id === selectedChallenge.id
                   ? 'ring-2 ring-[#7ec8ff] bg-[#162545]/90'
                   : 'bg-[#162545]/40 hover:bg-[#162545]/70',
-                chal.borderAccent,
+                chal.borderAccent || 'border-[#333f59]',
                 'border rounded-lg p-4 transition-all duration-200 cursor-pointer flex flex-col justify-between group relative overflow-hidden'
               ]"
               @click="selectChallenge(chal)"
             >
-              <!-- Running Badge if instance active -->
-              <span
-                v-if="runningInstances.has(chal.id)"
-                class="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-mono text-emerald-400 font-bold"
-              >
-                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
-                ACTIVE
-              </span>
-
               <div>
-                <div class="flex items-center justify-between mb-2">
-                  <span class="text-[11px] font-mono font-semibold text-slate-400">
+                <div class="flex items-center justify-between gap-2 mb-2">
+                  <span class="text-[11px] font-mono font-semibold text-slate-400 truncate">
                     {{ chal.category }}<template v-if="chal.subcategory"> • {{ chal.subcategory }}</template>
                   </span>
-                  <span class="text-xs font-mono font-bold text-[#7ec8ff]">
-                    {{ chal.points }} pts
-                  </span>
+                  <div class="flex items-center gap-2 shrink-0">
+                    <span
+                      v-if="runningInstances.has(chal.id)"
+                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-500/50 text-[10px] font-mono text-emerald-400 font-bold"
+                    >
+                      <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
+                      ACTIVE
+                    </span>
+                    <span class="text-xs font-mono font-bold text-[#7ec8ff]">
+                      {{ chal.points }} pts
+                    </span>
+                  </div>
                 </div>
 
                 <h3 class="text-sm font-bold text-white font-rajdhani group-hover:text-[#7ec8ff] transition-colors mb-2">
@@ -736,8 +743,13 @@ onUnmounted(() => {
 
               <!-- Card Footer: Stats & Author -->
               <div class="border-t border-[#333f59]/60 pt-2 flex items-center justify-between text-[10px] font-mono text-slate-400">
-                <span>Par {{ chal.author }}</span>
-                <span class="text-slate-300">{{ chal.solvedPercent }}% validé</span>
+                <span>{{ chal.author ? `Par ${chal.author}` : 'Équipe CTF UPJV' }}</span>
+                <span v-if="chal.solvedPercent !== null && chal.solvedPercent !== undefined" class="text-slate-300">
+                  {{ chal.solvedPercent }}% validé
+                </span>
+                <span v-else class="text-[#ffcc00]">
+                  Difficulté : {{ chal.difficulty || 1 }}/5
+                </span>
               </div>
             </div>
           </div>
