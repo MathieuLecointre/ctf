@@ -6,20 +6,25 @@
 BEGIN;
 
 -- -----------------------------------------------------------------------------
--- fn_score_joueur : score total d'un joueur
---   = points gagnés (soumissions valides) - coût des indices débloqués + ajustements admin
+-- fn_score_joueur : score total d'un joueur (jamais négatif)
+--   = points gagnés - coût des indices des défis RÉSOLUS + ajustements admin
 -- -----------------------------------------------------------------------------
 CREATE OR REPLACE FUNCTION fn_score_joueur(p_id_utilisateur INT)
 RETURNS INT
 LANGUAGE sql STABLE AS $$
-    SELECT
+    -- Le coût d'un indice n'est retiré que si le défi a été résolu (il réduit la récompense),
+    -- et le score ne descend jamais sous 0.
+    SELECT GREATEST(0,
         COALESCE((SELECT SUM(s.points_attribues) FROM soumission s
                   WHERE s.id_utilisateur = p_id_utilisateur AND s.est_valide), 0)
       - COALESCE((SELECT SUM(i.cout_points) FROM indice_debloque d
                   JOIN indice i ON i.id_indice = d.id_indice
-                  WHERE d.id_utilisateur = p_id_utilisateur), 0)
+                  WHERE d.id_utilisateur = p_id_utilisateur
+                    AND EXISTS (SELECT 1 FROM soumission s
+                                WHERE s.id_utilisateur = d.id_utilisateur
+                                  AND s.id_challenge = i.id_challenge AND s.est_valide)), 0)
       + COALESCE((SELECT SUM(a.delta_points) FROM ajustement_score a
-                  WHERE a.id_utilisateur = p_id_utilisateur), 0)
+                  WHERE a.id_utilisateur = p_id_utilisateur), 0))::INT
 $$;
 
 -- -----------------------------------------------------------------------------
