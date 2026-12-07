@@ -1,5 +1,5 @@
 -- =============================================================================
---  CTF UPJV — Tests des règles métier (v1.4)
+--  CTF UPJV — Tests des règles métier (v1.6)
 --  Chaque test essaie volontairement de tricher : les lignes ERROR sont ATTENDUES.
 --  Lancer sur une base fraîchement initialisée (après le seed).
 -- =============================================================================
@@ -39,7 +39,7 @@ SELECT (SELECT id_utilisateur FROM utilisateur WHERE pseudo='newbie_ctf'), id_ch
 
 \echo '--- T8 flag valide envoye en clair (attendu : OK, flag efface, 50 points, badge Premier pas)'
 INSERT INTO soumission(id_utilisateur,id_challenge,flag_soumis,est_valide)
-SELECT id_utilisateur,(SELECT id_challenge FROM challenge WHERE titre='Encodage ASCII'),'CTF{4sc11_1s_n0t_crypt0}',true
+SELECT id_utilisateur,(SELECT id_challenge FROM challenge WHERE titre LIKE 'IDOR%'),'CTF{flag_dynamique_du_joueur}',true
 FROM utilisateur WHERE pseudo='newbie_ctf' RETURNING flag_soumis, points_attribues;
 SELECT b.nom_badge FROM obtention_badge o JOIN badge b USING(id_badge) JOIN utilisateur u USING(id_utilisateur) WHERE u.pseudo='newbie_ctf';
 
@@ -81,13 +81,18 @@ FROM utilisateur WHERE pseudo='darkhack3r';
 SELECT flag_hash = encode(sha256(convert_to('CTF{m3t4d4t4_t3lls_4ll}','UTF8')),'hex') AS flag_ok
 FROM challenge WHERE titre = 'Forensic Basics';
 
-\echo '--- T19 lancement d une instance pour un defi a fichier (attendu : erreur ne se joue pas dans un conteneur)'
+\echo '--- T19 lancement d une instance pour un defi a fichier, meme actif (attendu : erreur ne se joue pas dans un conteneur)'
+UPDATE challenge SET est_actif = true WHERE titre = 'Forensic Basics';
 INSERT INTO instance(id_utilisateur,id_challenge,date_expiration)
 SELECT u.id_utilisateur, c.id_challenge, now()+interval '1 hour' FROM utilisateur u, challenge c
 WHERE u.pseudo='newbie_ctf' AND c.titre='Forensic Basics';
+UPDATE challenge SET est_actif = false WHERE titre = 'Forensic Basics';
 
 \echo '--- T20 flag dynamique sur un defi sans conteneur (attendu : erreur ck_challenge_flag_dynamique)'
 UPDATE challenge SET type_flag='dynamique', flag_hash=NULL WHERE titre='Forensic Basics';
 
 \echo '--- T21 Grafana ne lit plus aucune table, meme categorie (attendu : permission denied)'
 SET ROLE ctf_readonly; SELECT count(*) FROM categorie; RESET ROLE;
+
+\echo '--- T22 seuls les 7 defis web sont actifs en V1 (attendu : 7 | 7)'
+SELECT count(*) FILTER (WHERE est_actif) AS actifs, count(*) FILTER (WHERE est_actif AND type_acces='web') AS web FROM challenge;

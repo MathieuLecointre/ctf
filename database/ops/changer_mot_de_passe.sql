@@ -1,11 +1,10 @@
 -- =============================================================================
 --  CTF UPJV — Changer le mot de passe d'un compte (exploitation, VM1)
---  Le mot de passe est passé en variable psql : il n'est JAMAIS écrit dans Git.
---  Il est haché en bcrypt (même format que le backend : $2a$).
---
---  Usage (sur VM1, depuis le dossier du projet) :
---    docker compose exec -T db psql -U postgres -d ctf \
---      -v pseudo=admin -v mdp='UnMotDePasseLongEtUnique' < database/ops/changer_mot_de_passe.sql
+--  NE PAS lancer ce fichier à la main avec -v mdp=... : le mot de passe finirait
+--  dans /var/log/auth.log (sudo), l'historique du shell et la liste des processus.
+--  Utiliser le script changer_mot_de_passe.sh, qui le saisit sans l'afficher
+--  et fournit les variables :pseudo et :mdp à ce fichier par l'entrée standard.
+--  Hachage bcrypt (même format que le backend : $2a$).
 --
 --  À faire en production pour : admin, SeisSiete (comptes admin du seed).
 -- =============================================================================
