@@ -57,9 +57,54 @@ onMounted(async () => {
   }
 })
 
+const UPCOMING_CATEGORIES = new Set(['Réseau', 'Système'])
+
+const UPCOMING_PREVIEW_CHALLENGES = [
+  {
+    id: 'preview-reseau-1',
+    category: 'Réseau',
+    title: 'Analyse de trames réseau',
+    difficulty: 1,
+    description: "Observation d'une capture de trafic et identification d'informations échangées.",
+    badge: 'Bientôt disponible (SAE6)',
+    borderAccent: 'border-emerald-500/30'
+  },
+  {
+    id: 'preview-reseau-2',
+    category: 'Réseau',
+    title: 'Filtrage et routage VLAN',
+    difficulty: 2,
+    description: "Vérification d'une configuration pare-feu et diagnostic de segmentation réseau.",
+    badge: 'Bientôt disponible (SAE6)',
+    borderAccent: 'border-emerald-500/30'
+  },
+  {
+    id: 'preview-systeme-1',
+    category: 'Système',
+    title: 'Audit des permissions Linux',
+    difficulty: 2,
+    description: "Contrôle des droits d'accès sur les fichiers et binaires système.",
+    badge: 'Bientôt disponible (SAE6)',
+    borderAccent: 'border-[#ff3e3e]/30'
+  },
+  {
+    id: 'preview-systeme-2',
+    category: 'Système',
+    title: 'Analyse de tâches planifiées',
+    difficulty: 3,
+    description: "Inspection des services d'arrière-plan et des scripts d'administration.",
+    badge: 'Bientôt disponible (SAE6)',
+    borderAccent: 'border-[#ff3e3e]/30'
+  }
+]
+
 const categoriesList = [
-  { label: 'Tous', value: 'ALL' },
-  ...OFFICIAL_CATEGORIES.map((c) => ({ label: c, value: c }))
+  { label: 'Tous', value: 'ALL', comingSoon: false },
+  ...OFFICIAL_CATEGORIES.map((c) => ({
+    label: c,
+    value: c,
+    comingSoon: UPCOMING_CATEGORIES.has(c)
+  }))
 ]
 
 const filteredChallenges = computed(() => {
@@ -67,6 +112,16 @@ const filteredChallenges = computed(() => {
     return challenges.value
   }
   return challenges.value.filter((c) => c.category === selectedCategoryFilter.value)
+})
+
+const filteredPreviewChallenges = computed(() => {
+  if (selectedCategoryFilter.value === 'ALL') {
+    return UPCOMING_PREVIEW_CHALLENGES
+  }
+  if (UPCOMING_CATEGORIES.has(selectedCategoryFilter.value)) {
+    return UPCOMING_PREVIEW_CHALLENGES.filter((c) => c.category === selectedCategoryFilter.value)
+  }
+  return []
 })
 
 const selectChallenge = (chal) => {
@@ -690,11 +745,17 @@ onUnmounted(() => {
                   selectedCategoryFilter === cat.value
                     ? 'bg-[#004e7a] text-white border-[#7ec8ff]'
                     : 'bg-[#162545]/70 text-slate-300 border-[#333f59] hover:bg-[#162545] hover:text-white',
-                  'px-3 py-1 rounded border transition-colors cursor-pointer'
+                  'px-3 py-1 rounded border transition-colors cursor-pointer inline-flex items-center gap-1.5'
                 ]"
                 @click="selectedCategoryFilter = cat.value"
               >
-                {{ cat.label }}
+                <span>{{ cat.label }}</span>
+                <span
+                  v-if="cat.comingSoon"
+                  class="text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-amber-300 tracking-normal"
+                >
+                  Bientôt disponible
+                </span>
               </button>
             </div>
           </div>
@@ -754,31 +815,75 @@ onUnmounted(() => {
             </div>
           </div>
 
-          <!-- Empty State for V2 OpenVPN Categories (Réseau, Système) or Empty Filter -->
+          <!-- Empty State for Non-Preview Empty Categories -->
           <div
-            v-else
+            v-else-if="filteredPreviewChallenges.length === 0"
             class="bg-[#162545]/30 border border-dashed border-[#333f59] rounded-xl p-10 text-center space-y-3"
           >
-            <template v-if="selectedCategoryFilter === 'Réseau' || selectedCategoryFilter === 'Système'">
-              <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[11px] font-mono text-[#7ec8ff] uppercase">
-                <span class="w-2 h-2 rounded-full bg-[#ffcc00]"></span>
-                Roadmap Infrastructure
+            <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
+              Aucun défi actif dans cette catégorie
+            </h3>
+            <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
+              Aucun défi disponible pour le filtre sélectionné.
+            </p>
+          </div>
+
+          <!-- Upcoming SAE6 Preview Section (Réseau & Système — Non-clickable, Zero API calls) -->
+          <div v-if="filteredPreviewChallenges.length > 0" class="space-y-3 pt-4 border-t border-[#333f59]/50">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="w-2 h-2 bg-amber-400"></span>
+                <h3 class="text-sm font-bold uppercase tracking-wider text-slate-200 font-rajdhani">
+                  {{
+                    selectedCategoryFilter === 'ALL'
+                      ? 'Catégories Réseau & Système — Aperçu'
+                      : `Catégorie ${selectedCategoryFilter} — Aperçu`
+                  }}
+                </h3>
               </div>
-              <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
-                Disponible en V2 — OpenVPN
-              </h3>
-              <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
-                La catégorie <strong class="text-slate-200">{{ selectedCategoryFilter }}</strong> nécessite un accès réseau isolé via tunnel OpenVPN, prévu pour la version V2 de la plateforme.
-              </p>
-            </template>
-            <template v-else>
-              <h3 class="text-lg font-bold text-white font-rajdhani uppercase tracking-wider">
-                Aucun défi actif dans cette catégorie
-              </h3>
-              <p class="text-xs text-slate-400 font-mono max-w-md mx-auto">
-                Aucun défi disponible pour le filtre sélectionné.
-              </p>
-            </template>
+              <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300 uppercase">
+                <span class="w-1.5 h-1.5 rounded-full bg-amber-400"></span>
+                Bientôt disponible (SAE6)
+              </span>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div
+                v-for="preview in filteredPreviewChallenges"
+                :key="preview.id"
+                aria-disabled="true"
+                :class="[
+                  preview.borderAccent || 'border-[#333f59]',
+                  'bg-[#162545]/25 border border-dashed rounded-lg p-4 flex flex-col justify-between relative overflow-hidden opacity-75 cursor-not-allowed select-none'
+                ]"
+              >
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-2">
+                    <span class="text-[11px] font-mono font-semibold text-slate-400 truncate">
+                      {{ preview.category }}
+                    </span>
+                    <span class="shrink-0 px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300">
+                      {{ preview.badge }}
+                    </span>
+                  </div>
+
+                  <h4 class="text-sm font-bold text-slate-200 font-rajdhani mb-2">
+                    {{ preview.title }}
+                  </h4>
+
+                  <p class="text-[11px] text-slate-400 leading-relaxed mb-3 font-inter">
+                    {{ preview.description }}
+                  </p>
+                </div>
+
+                <div class="border-t border-[#333f59]/60 pt-2 flex items-center justify-between text-[10px] font-mono">
+                  <span class="text-slate-500 uppercase">Aperçu verrouillé</span>
+                  <span class="text-[#ffcc00]">
+                    Difficulté : {{ preview.difficulty }}/5
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>

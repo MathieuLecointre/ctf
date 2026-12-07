@@ -83,12 +83,12 @@ const categories = computed(() => {
   }
   const countBy = (cat) => realChallenges.value.filter((c) => c.category === cat).length
   return [
-    { name: 'WEB', challengesCount: countBy('Web'), icon: 'globe' },
-    { name: 'CRYPTO', challengesCount: countBy('Crypto'), icon: 'key' },
-    { name: 'FORENSIC', challengesCount: countBy('Forensic'), icon: 'fingerprint' },
-    { name: 'RÉSEAU (V2)', challengesCount: countBy('Réseau'), icon: 'wifi' },
-    { name: 'SYSTÈME (V2)', challengesCount: countBy('Système'), icon: 'chip' },
-    { name: 'TOUS LES DÉFIS', challengesCount: realChallenges.value.length, icon: 'code' }
+    { name: 'WEB', challengesCount: countBy('Web'), icon: 'globe', comingSoon: false },
+    { name: 'CRYPTO', challengesCount: countBy('Crypto'), icon: 'key', comingSoon: false },
+    { name: 'FORENSIC', challengesCount: countBy('Forensic'), icon: 'fingerprint', comingSoon: false },
+    { name: 'RÉSEAU', challengesCount: countBy('Réseau'), icon: 'wifi', comingSoon: true, comingSoonLabel: 'Bientôt disponible (SAE6)' },
+    { name: 'SYSTÈME', challengesCount: countBy('Système'), icon: 'chip', comingSoon: true, comingSoonLabel: 'Bientôt disponible (SAE6)' },
+    { name: 'TOUS LES DÉFIS', challengesCount: realChallenges.value.length, icon: 'code', comingSoon: false }
   ]
 })
 
@@ -300,10 +300,23 @@ const leaderboard = computed(() => {
         <div
           v-for="cat in categories"
           :key="cat.name"
-          class="group relative bg-[#162545]/40 hover:bg-[#162545]/80 border border-[#333f59] hover:border-[#7ec8ff]/60 rounded-lg p-5 transition-all duration-200 cursor-pointer flex items-center gap-5"
+          :aria-disabled="cat.comingSoon ? 'true' : undefined"
+          :class="[
+            cat.comingSoon
+              ? 'bg-[#162545]/25 border-dashed border-[#333f59] opacity-80 cursor-not-allowed select-none'
+              : 'group bg-[#162545]/40 hover:bg-[#162545]/80 border-[#333f59] hover:border-[#7ec8ff]/60 cursor-pointer',
+            'relative border rounded-lg p-5 transition-all duration-200 flex items-center gap-5'
+          ]"
         >
           <!-- Icon Box -->
-          <div class="w-12 h-12 rounded border border-[#333f59] bg-[#0a1a2f] flex items-center justify-center text-[#7ec8ff] group-hover:border-[#7ec8ff] group-hover:scale-105 transition-all">
+          <div
+            :class="[
+              cat.comingSoon
+                ? 'border-[#333f59] text-amber-300'
+                : 'border-[#333f59] text-[#7ec8ff] group-hover:border-[#7ec8ff] group-hover:scale-105',
+              'w-12 h-12 rounded border bg-[#0a1a2f] flex items-center justify-center transition-all shrink-0'
+            ]"
+          >
             <!-- Globe (Web) -->
             <svg v-if="cat.icon === 'globe'" class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <circle cx="12" cy="12" r="10" stroke-width="1.8" />
@@ -334,10 +347,23 @@ const leaderboard = computed(() => {
           </div>
 
           <!-- Content -->
-          <div>
-            <h3 class="text-base font-bold text-white tracking-wide font-rajdhani group-hover:text-[#7ec8ff] transition-colors">
-              {{ cat.name }}
-            </h3>
+          <div class="flex-1 min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <h3
+                :class="[
+                  cat.comingSoon ? 'text-slate-200' : 'text-white group-hover:text-[#7ec8ff]',
+                  'text-base font-bold tracking-wide font-rajdhani transition-colors'
+                ]"
+              >
+                {{ cat.name }}
+              </h3>
+              <span
+                v-if="cat.comingSoon"
+                class="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-400/40 text-[10px] font-mono font-bold text-amber-300 uppercase"
+              >
+                {{ cat.comingSoonLabel || 'Bientôt disponible' }}
+              </span>
+            </div>
             <span class="text-xs font-mono text-slate-400">
               {{ cat.challengesCount }} DÉFIS
             </span>
