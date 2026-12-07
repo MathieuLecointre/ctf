@@ -5,8 +5,9 @@
 --  semaine et le monitoring restent cohérents le jour de la soutenance.
 --  Génération déterministe (setseed) : même résultat à chaque réinitialisation.
 --
---  DÉFIS : 7 défis web conteneurisés (flag dynamique), 5 défis Crypto/Forensic à fichier
---  (flag statique haché), 6 défis Réseau/Système désactivés (V2, OpenVPN) qui gardent leur historique.
+--  DÉFIS : 7 défis web conteneurisés (flag dynamique), seuls actifs en V1.
+--  Désactivés en V1 mais gardant leur historique : 6 défis Crypto/Forensic à fichier
+--  (fichiers pas encore créés) et 6 défis Réseau/Système (V2, OpenVPN).
 --  COMPTES DE TEST — mot de passe commun : Password123!
 --     admin (admin) / SeisSiete (admin, auteur de défis) / darkhack3r (joueur des maquettes)
 --  NE JAMAIS charger ce fichier en production.
@@ -273,6 +274,7 @@ SELECT 'Stéganographie PNG (brouillon)', 'Défi en cours de préparation.', id_
 FROM categorie WHERE nom = 'Forensic';
 
 -- Réseau et Système : nécessitent OpenVPN -> désactivés en V1 (leur historique reste dans les statistiques)
-UPDATE challenge SET est_actif = false WHERE type_acces = 'vpn';
+-- Crypto et Forensic : pas encore de fichier à télécharger, flags de test publics -> désactivés en V1 (V003)
+UPDATE challenge SET est_actif = false WHERE type_acces IN ('vpn', 'fichier');
 
 COMMIT;
