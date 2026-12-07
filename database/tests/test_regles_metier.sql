@@ -1,5 +1,5 @@
 -- =============================================================================
---  CTF UPJV — Tests des règles métier (v1.6)
+--  CTF UPJV — Tests des règles métier (v1.7)
 --  Chaque test essaie volontairement de tricher : les lignes ERROR sont ATTENDUES.
 --  Lancer sur une base fraîchement initialisée (après le seed).
 -- =============================================================================
@@ -96,3 +96,9 @@ SET ROLE ctf_readonly; SELECT count(*) FROM categorie; RESET ROLE;
 
 \echo '--- T22 seuls les 7 defis web sont actifs en V1 (attendu : 7 | 7)'
 SELECT count(*) FILTER (WHERE est_actif) AS actifs, count(*) FILTER (WHERE est_actif AND type_acces='web') AS web FROM challenge;
+
+\echo '--- T23 aucun score negatif, meme avec un indice debloque sur un defi non resolu (attendu : 0)'
+SELECT count(*) AS scores_negatifs FROM v_score_joueur WHERE score < 0;
+
+\echo '--- T24 rangs uniques au classement, meme a score egal (attendu : 0)'
+SELECT count(*) - count(DISTINCT rang) AS rangs_en_double FROM v_scoreboard;

@@ -10,8 +10,9 @@ Responsable : **Abdellah HADJ ABDERRAHMANE**. Technologies : PostgreSQL 16 et Re
 | `init/03_vues.sql` | 16 vues : scoreboards, catalogue, profil, analytics admin, anti-triche |
 | `init/04_roles.sh` | Rôles à moindre privilège : `ctf_app` (backend) et `ctf_readonly` (Grafana) |
 | `init/05_seed.sql` | Données de test : **7 défis web conteneurisés** (images `ctf/web-*:1.0`, flag dynamique), 5 défis Crypto/Forensic à fichier (flag statique), 6 défis Réseau/Système désactivés (V2), ~30 joueurs, 30 jours d'historique, 3 scénarios de triche |
-| `tests/test_regles_metier.sql` | 22 tests des règles métier (tous passent) |
+| `tests/test_regles_metier.sql` | 24 tests des règles métier (tous passent) |
 | `ops/changer_mot_de_passe.sh` (+ `.sql`) | Exploitation : changer le mot de passe d'un compte (bcrypt), saisi sans être affiché |
+| `migrations/V004__classement_scores.sql` | Migration : plus de score négatif (indice compté seulement sur un défi résolu, score ≥ 0) et rang unique au classement |
 | `migrations/V003__desactiver_defis_fichier.sql` | Migration : désactive les 5 défis Crypto/Forensic (pas de fichier, flags publics) |
 | `migrations/V002__port_interne_8080.sql` | Migration : port interne 8080 pour les défis web (base déjà initialisée) |
 | `docker-compose.database.yml` | Services `db` et `redis` à fusionner dans le compose principal |
@@ -34,7 +35,7 @@ Dans le compose principal à la racine du dépôt, le volume d'initialisation de
 
 ## Exploitation (VM1)
 - **Changer un mot de passe** : `bash database/ops/changer_mot_de_passe.sh admin`. Le script demande le mot de passe deux fois, sans l'afficher (12 caractères minimum). ⚠ Ne jamais passer un mot de passe dans la ligne de commande (`-v mdp=...`) : avec `sudo`, il serait écrit en clair dans `/var/log/auth.log`, ainsi que dans l'historique du shell et la liste des processus.
-- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V00X__....sql` (dans l'ordre : V002, puis V003…)
+- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V00X__....sql` (dans l'ordre : V002, V003, V004…)
 
 ## Évolutions du schéma (migrations)
 Les scripts `init/` ne sont plus rejoués une fois la base créée. Toute modification ultérieure passe par un fichier
@@ -105,7 +106,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 - Timeout : appeler `SELECT * FROM fn_expirer_instances();` toutes les 30 à 60 s. La fonction renvoie `id_instance` et `container_id` des instances expirées. L'API appelle alors `DELETE /instances/{id}` sur l'orchestrateur, qui supprime le conteneur et la route Traefik.
 - Au lancement, l'API envoie `ttl_minutes = challenge.duree_instance_min` à l'orchestrateur (refusé au-delà de 180, comme le CHECK de la base).
 
-**Score** : jamais stocké. Il se lit dans `v_score_joueur` / `v_scoreboard`, ou avec `fn_score_joueur(id)`.
+**Score** : jamais stocké, jamais négatif. Il se lit dans `v_score_joueur` / `v_scoreboard`, ou avec `fn_score_joueur(id)`. Le coût d'un indice n'est retiré que si le défi est résolu. **Rang** : unique (`ROW_NUMBER`) ; à score égal, passe devant celui qui a atteint ce score en premier, puis le compte le plus ancien.
 
 ## Vues disponibles
 | Usage | Vues |
@@ -125,6 +126,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 | `cache:scoreboard` | cache du classement | 5 s |
 
 ## Historique des versions
+- **v1.7 (7/12)** : migration `V004` : plus aucun score négatif (indice compté seulement sur un défi résolu, score ≥ 0) et rang unique au classement (`ROW_NUMBER` au lieu de `RANK`). Bugs signalés par Hamza et Mathieu. 24 tests.
 - **v1.6 (7/12)** : migration `V003` (les 5 défis à fichier sont désactivés, seuls les 7 défis web restent actifs en V1), seed aligné ; script `ops/changer_mot_de_passe.sh` (saisie masquée, plus rien dans les logs `sudo`, à la demande de Hamza) ; 22 tests.
 - **v1.5 (2/12)** : script `ops/changer_mot_de_passe.sql` ; IP de Traefik 172.20.0.250 ; les 7 défis web écoutent en non-root sur le **port 8080** (PR #7) → `port_interne` = 8080 dans le seed, valeur par défaut 8080. Migration `migrations/V002__port_interne_8080.sql` pour une base déjà initialisée.
 - **v1.4 (30/11)** : types de défis `web` / `fichier` / `vpn` (`fichier_url`, `image_docker` facultatif pour les fichiers), 7 défis web actifs en flag dynamique, Crypto/Forensic à fichier, Réseau/Système désactivés, cohérence des flags par CHECK, aucune instance pour un défi non web, `ctf_readonly` limité aux vues, 21 tests.

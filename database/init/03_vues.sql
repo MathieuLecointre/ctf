@@ -20,9 +20,12 @@ WITH gains AS (
            MAX(date_soumission)   AS derniere_validation
     FROM soumission WHERE est_valide
     GROUP BY id_utilisateur
-), indices AS (
+), indices AS (   -- un indice ne coûte que sur un défi résolu : il réduit la récompense
     SELECT d.id_utilisateur, SUM(i.cout_points) AS cout_indices
     FROM indice_debloque d JOIN indice i ON i.id_indice = d.id_indice
+    WHERE EXISTS (SELECT 1 FROM soumission s
+                  WHERE s.id_utilisateur = d.id_utilisateur
+                    AND s.id_challenge = i.id_challenge AND s.est_valide)
     GROUP BY d.id_utilisateur
 ), ajust AS (
     SELECT id_utilisateur, SUM(delta_points) AS ajustements
@@ -34,8 +37,8 @@ SELECT u.id_utilisateur,
        COALESCE(g.points_gagnes, 0)                                        AS points_gagnes,
        COALESCE(ix.cout_indices, 0)                                        AS cout_indices,
        COALESCE(a.ajustements, 0)                                          AS ajustements,
-       COALESCE(g.points_gagnes, 0) - COALESCE(ix.cout_indices, 0)
-                                    + COALESCE(a.ajustements, 0)           AS score,
+       GREATEST(0, COALESCE(g.points_gagnes, 0) - COALESCE(ix.cout_indices, 0)
+                                    + COALESCE(a.ajustements, 0))         AS score,   -- jamais négatif
        COALESCE(g.nb_resolus, 0)                                           AS nb_resolus,
        g.derniere_validation
 FROM utilisateur u
@@ -44,18 +47,23 @@ LEFT JOIN indices ix ON ix.id_utilisateur = u.id_utilisateur
 LEFT JOIN ajust   a  ON a.id_utilisateur  = u.id_utilisateur
 WHERE u.role = 'joueur';
 
--- Classement général (page /scoreboard). Égalité : le premier arrivé au score passe devant.
+-- Classement général (page /scoreboard). Un rang UNIQUE par joueur (ROW_NUMBER) :
+-- à score égal, passe devant celui qui a atteint ce score en premier (dernière validation
+-- la plus ancienne), puis le compte le plus ancien, puis l'identifiant.
 CREATE VIEW v_scoreboard AS
-SELECT RANK() OVER (ORDER BY s.score DESC, s.derniere_validation ASC NULLS LAST) AS rang,
+SELECT ROW_NUMBER() OVER (ORDER BY s.score DESC, s.derniere_validation ASC NULLS LAST,
+                                   u.date_inscription ASC, s.id_utilisateur ASC) AS rang,
        s.id_utilisateur, s.pseudo, s.score, s.nb_resolus,
        (SELECT COUNT(*) FROM challenge WHERE est_actif)                       AS nb_defis_total,
        s.derniere_validation
 FROM v_score_joueur s
+JOIN utilisateur u ON u.id_utilisateur = s.id_utilisateur
 WHERE NOT s.est_banni;
 
 -- Classement de la semaine en cours (page d'accueil), semaine du lundi au dimanche
 CREATE VIEW v_scoreboard_semaine AS
-SELECT RANK() OVER (ORDER BY SUM(so.points_attribues) DESC, MAX(so.date_soumission) ASC) AS rang,
+SELECT ROW_NUMBER() OVER (ORDER BY SUM(so.points_attribues) DESC, MAX(so.date_soumission) ASC,
+                                   u.id_utilisateur ASC) AS rang,
        u.id_utilisateur, u.pseudo,
        SUM(so.points_attribues) AS points_semaine,
        COUNT(*)                 AS nb_resolus_semaine
