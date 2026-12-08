@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
 import challengeService, {
   INSTANCE_STATUS_META,
   normalizeInstanceStatus,
@@ -27,6 +27,7 @@ const challenges = computed(() => {
 })
 
 const selectedChallenge = ref(IS_DEMO_MODE ? (challenges.value[0] || null) : null)
+const challengeDetailRef = ref(null)
 const selectedCategoryFilter = ref('ALL')
 const flagInput = ref('')
 const flagFeedback = ref({ message: '', type: '' })
@@ -135,6 +136,14 @@ const selectChallenge = (chal) => {
   if (existing && (existing.status === 'creation' || existing.status === 'en_ligne') && existing.date_expiration) {
     startActiveCountdown(chal.id)
   }
+
+  nextTick(() => {
+    if (challengeDetailRef.value && typeof challengeDetailRef.value.scrollIntoView === 'function') {
+      challengeDetailRef.value.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    } else if (typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, behavior: 'smooth' })
+    }
+  })
 }
 
 // ==========================================
@@ -614,7 +623,10 @@ onUnmounted(() => {
 
     <template v-else>
     <!-- Breadcrumb: 100% Web HTTPS Scope -->
-    <nav class="flex items-center space-x-2 text-xs font-mono font-semibold uppercase tracking-wider text-[#7ec8ff]">
+    <nav
+      ref="challengeDetailRef"
+      class="scroll-mt-24 flex items-center space-x-2 text-xs font-mono font-semibold uppercase tracking-wider text-[#7ec8ff]"
+    >
       <span class="text-slate-400">CATALOGUE</span>
       <span class="text-slate-600">&gt;</span>
       <span class="text-slate-400">{{ selectedChallenge.category.toUpperCase() }}</span>
