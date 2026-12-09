@@ -1,11 +1,13 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
+import http.client
 import json
 import logging
 import os
 import re
 import socket
 import threading
+import time
 from typing import Any, Dict, List, Optional
 
 import docker
@@ -310,21 +312,103 @@ class OrchestratorService:
                 container = self.client.containers.run(**run_kwargs)
                 self._expirations[container.id] = expires_at.isoformat()
                 self._save_expirations()
+                network_name = network.name
 
-                target_url = f"http://{settings.VM2_WIREGUARD_IP}:{allocated_port}"
+            # 8. Attente hors verrou que l'application dans le conteneur réponde en HTTP
+            # (évite d'afficher "EN LIGNE" avant la fin du boot gVisor + serveur web)
+            try:
+                self._wait_for_container_ready(
+                    container=container,
+                    host=settings.VM2_WIREGUARD_IP,
+                    port=allocated_port,
+                    timeout_seconds=settings.CONTAINER_READY_TIMEOUT_SECONDS,
+                    poll_interval=settings.CONTAINER_READY_POLL_INTERVAL_SECONDS,
+                )
+            except Exception as ready_err:
+                logger.warning(
+                    f"Conteneur {container_name} ({container.id[:12]}) non prêt : {ready_err}. Nettoyage automatique."
+                )
+                with self._lock:
+                    try:
+                        container.remove(force=True)
+                    except Exception as rm_err:
+                        logger.warning(f"Échec suppression conteneur non prêt {container_name}: {rm_err}")
+                    self._expirations.pop(container.id, None)
+                    self._save_expirations()
+                    self._cleanup_player_network_if_empty(network_name)
+                raise
 
-                return {
-                    "container_id": container.id,
-                    "container_name": container_name,
-                    "host": settings.VM2_WIREGUARD_IP,
-                    "port": allocated_port,
-                    "target_url": target_url,
-                    "runtime": chosen_runtime,
-                    "status": "running",
-                    "expires_at": expires_at.isoformat(),
-                }
+            target_url = f"http://{settings.VM2_WIREGUARD_IP}:{allocated_port}"
+
+            return {
+                "container_id": container.id,
+                "container_name": container_name,
+                "host": settings.VM2_WIREGUARD_IP,
+                "port": allocated_port,
+                "target_url": target_url,
+                "runtime": chosen_runtime,
+                "status": "running",
+                "expires_at": expires_at.isoformat(),
+            }
 
         return await loop.run_in_executor(None, _sync_start)
+
+    def _wait_for_container_ready(
+        self,
+        container: Any,
+        host: str,
+        port: int,
+        timeout_seconds: float,
+        poll_interval: float,
+    ) -> None:
+        """
+        Sonde HTTP périodique sur host:port jusqu'à ce que l'application réponde (< 500).
+        Utilise HTTP (GET /health) plutôt qu'un simple connect TCP pour ne pas se faire tromper
+        par docker-proxy avant que gunicorn/uvicorn n'écoute réellement dans gVisor.
+        Interrompt immédiatement si le conteneur passe en état 'exited' ou 'dead'.
+        """
+        deadline = time.monotonic() + max(0.1, float(timeout_seconds))
+        interval = max(0.05, float(poll_interval))
+        last_error: Optional[str] = None
+
+        while True:
+            try:
+                container.reload()
+                c_status = getattr(container, "status", None)
+                if c_status in ("exited", "dead"):
+                    raise RuntimeError(
+                        f"Le conteneur {getattr(container, 'name', '')} s'est arrêté prématurément (status={c_status})."
+                    )
+            except RuntimeError:
+                raise
+            except Exception as reload_err:
+                last_error = f"reload: {reload_err}"
+
+            conn = None
+            try:
+                conn = http.client.HTTPConnection(host, port, timeout=1.5)
+                conn.request("GET", "/health")
+                resp = conn.getresponse()
+                resp.read()
+                if resp.status < 500:
+                    return
+                last_error = f"HTTP {resp.status}"
+            except (OSError, http.client.HTTPException) as probe_err:
+                last_error = str(probe_err)
+            finally:
+                if conn is not None:
+                    try:
+                        conn.close()
+                    except Exception:
+                        pass
+
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError(
+                    f"Le conteneur n'a pas répondu sur {host}:{port} sous {timeout_seconds:.0f}s "
+                    f"(dernière erreur : {last_error or 'aucune réponse'})."
+                )
+            time.sleep(min(interval, remaining))
 
     # ------------------------------------------------------------------
     # Arrêt, statut, prolongation et liste

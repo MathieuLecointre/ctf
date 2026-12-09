@@ -165,6 +165,9 @@ async def start_instance(req: StartInstanceRequest):
     except OrchestratorCapacityError as ce:
         logger.warning(f"Capacité/gVisor refus : {ce}")
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(ce))
+    except TimeoutError as te:
+        logger.warning(f"Timeout disponibilité conteneur (user={req.id_utilisateur}, chal={req.id_challenge}): {te}")
+        raise HTTPException(status_code=status.HTTP_504_GATEWAY_TIMEOUT, detail=str(te))
     except ValueError as ve:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(ve))
     except Exception as e:

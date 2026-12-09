@@ -15,7 +15,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")
 from backend.core.config import settings
 from backend.core.security import generate_dynamic_flag, verify_flag, is_valid_flag_format
 from backend.models.db_models import Categorie, Challenge, Instance, Soumission, Utilisateur
-from backend.models.schemas import InstanceResponse, UserResponse
+from backend.models.schemas import InstanceResponse, UserCreate, UserResponse
 from backend.main import app
 
 def test_dynamic_flags():
@@ -183,6 +183,65 @@ def test_traefik_provider_config():
     print("  ✅ Configuration dynamique /internal/traefik validée.")
 
 
+def test_register_password_confirmation_and_mtls_timeout():
+    print("[*] 8. Test confirmation mot de passe à l'inscription et timeout mTLS (45s)...")
+    from pydantic import ValidationError
+    from unittest.mock import MagicMock, patch
+    from backend.services.docker_manager import DockerManager
+
+    # Compatibilité descendante (sans champ de confirmation)
+    u_compat = UserCreate(username="alice", email="alice@ctf.local", password="Password123!")
+    assert u_compat.pseudo == "alice" and u_compat.mot_de_passe == "Password123!"
+
+    # Confirmation identique (FR & EN)
+    u_ok1 = UserCreate(
+        username="alice",
+        email="alice@ctf.local",
+        password="Password123!",
+        confirm_password="Password123!",
+    )
+    assert u_ok1.mot_de_passe == "Password123!"
+
+    u_ok2 = UserCreate(
+        pseudo="bob",
+        email="bob@ctf.local",
+        mot_de_passe="Password123!",
+        confirmation_mot_de_passe="Password123!",
+    )
+    assert u_ok2.mot_de_passe == "Password123!"
+
+    # Confirmation différente ou vide -> rejetée (422)
+    for bad_kwargs in (
+        {"confirm_password": "Different123!"},
+        {"confirmPassword": "Different123!"},
+        {"password_confirmation": "Different123!"},
+        {"confirmation_mot_de_passe": "Different123!"},
+        {"mot_de_passe_confirmation": ""},
+    ):
+        try:
+            UserCreate(
+                username="mallory",
+                email="mallory@ctf.local",
+                password="Password123!",
+                **bad_kwargs,
+            )
+            assert False, f"Mismatched confirmation must fail: {bad_kwargs}"
+        except ValidationError as ve:
+            assert "ne correspondent pas" in str(ve)
+
+    # Vérification du timeout mTLS (>= 45s pour laisser la sonde VM2 de 30s se terminer)
+    dm = DockerManager()
+    with patch.object(dm, "validate_mtls_config"), patch("backend.services.docker_manager.ssl.create_default_context", return_value=MagicMock()):
+        client = dm._get_mtls_client()
+        try:
+            assert client.timeout.read >= 45.0, f"Expected read timeout >= 45s, got {client.timeout.read}"
+            assert client.timeout.connect <= 15.0
+        finally:
+            asyncio.run(client.aclose())
+
+    print("  ✅ Validation confirmation mot de passe et timeout mTLS 45s validés.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DU BACKEND (ALIGNEMENT POSTGRESQL 16 & CONTRATS)")
@@ -194,6 +253,7 @@ if __name__ == "__main__":
     test_mtls_strict_validation()
     test_default_secrets_rejected_in_prod()
     test_traefik_provider_config()
+    test_register_password_confirmation_and_mtls_timeout()
     print("=" * 60)
     print("🏆 TOUS LES TESTS D'INTÉGRATION BACKEND ONT RÉUSSI !")
     print("=" * 60)

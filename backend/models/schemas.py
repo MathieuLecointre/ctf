@@ -28,6 +28,11 @@ class UserCreate(BaseModel):
     email: EmailField
     mot_de_passe: Optional[str] = Field(None, min_length=8, max_length=100, examples=["M0tDeP@sseSecurise"])
     password: Optional[str] = Field(None, min_length=8, max_length=100, examples=["M0tDeP@sseSecurise"])
+    confirm_password: Optional[str] = Field(None, max_length=100, examples=["M0tDeP@sseSecurise"])
+    confirmPassword: Optional[str] = Field(None, max_length=100, examples=["M0tDeP@sseSecurise"])
+    password_confirmation: Optional[str] = Field(None, max_length=100, examples=["M0tDeP@sseSecurise"])
+    confirmation_mot_de_passe: Optional[str] = Field(None, max_length=100, examples=["M0tDeP@sseSecurise"])
+    mot_de_passe_confirmation: Optional[str] = Field(None, max_length=100, examples=["M0tDeP@sseSecurise"])
 
     @model_validator(mode="after")
     def reconcile_fields(self):
@@ -42,6 +47,22 @@ class UserCreate(BaseModel):
             raise ValueError("Le mot de passe (ou password) est requis.")
         if not self.mot_de_passe:
             self.mot_de_passe = self.password
+
+        # Verification serveur de la confirmation du mot de passe (multi-alias FR/EN)
+        confirmations = [
+            val
+            for val in (
+                self.confirmation_mot_de_passe,
+                self.mot_de_passe_confirmation,
+                self.confirm_password,
+                self.confirmPassword,
+                self.password_confirmation,
+            )
+            if val is not None
+        ]
+        for confirm_val in confirmations:
+            if confirm_val != self.mot_de_passe:
+                raise ValueError("Les deux mots de passe ne correspondent pas.")
         return self
 
 

@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 import os
 import sys
 from types import SimpleNamespace
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
@@ -20,7 +20,7 @@ from orchestrator.service import (
 )
 
 
-def make_mock_service(runtimes=None):
+def make_mock_service(runtimes=None, skip_readiness=True):
     svc = OrchestratorService.__new__(OrchestratorService)
     svc._lock = __import__("threading").Lock()
     svc._expirations = {}
@@ -38,7 +38,11 @@ def make_mock_service(runtimes=None):
 
     fake_container = MagicMock()
     fake_container.id = "deadbeef1234567890"
+    fake_container.name = "chal_u1_c5"
+    fake_container.status = "running"
     svc.client.containers.run.return_value = fake_container
+    if skip_readiness:
+        svc._wait_for_container_ready = MagicMock()
     return svc
 
 
@@ -161,6 +165,92 @@ def test_extend_and_expiration_cleanup():
     print("  ✅ Prolongation (plafond 3h), cleanup et suppression réseau vide validés.")
 
 
+def test_readiness_probe_and_failure_cleanup():
+    print("[*] 6. Test sonde de disponibilité HTTP (retry, crash précoce et timeout + nettoyage)...")
+    old_timeout = settings.CONTAINER_READY_TIMEOUT_SECONDS
+    old_interval = settings.CONTAINER_READY_POLL_INTERVAL_SECONDS
+    settings.CONTAINER_READY_TIMEOUT_SECONDS = 0.25
+    settings.CONTAINER_READY_POLL_INTERVAL_SECONDS = 0.05
+    try:
+        # 6a. Succès au 2e essai HTTP (après ConnectionRefusedError initial pendant le boot gVisor)
+        svc = make_mock_service(skip_readiness=False)
+        attempts = {"count": 0}
+
+        class FakeConn:
+            def __init__(self, host, port, timeout=None):
+                pass
+
+            def request(self, method, path):
+                attempts["count"] += 1
+                if attempts["count"] == 1:
+                    raise ConnectionRefusedError("booting")
+
+            def getresponse(self):
+                resp = MagicMock()
+                resp.status = 200
+                resp.read.return_value = b"ok"
+                return resp
+
+            def close(self):
+                pass
+
+        with patch("orchestrator.service.http.client.HTTPConnection", FakeConn):
+            res = asyncio.run(svc.start_challenge_instance(1, 5, flag="CTF{ready_ok}"))
+        assert res["status"] == "running"
+        assert attempts["count"] == 2
+
+        # 6b. Arrêt prématuré du conteneur (status='exited') -> abort immédiat + nettoyage conteneur & réseau
+        svc_crash = make_mock_service(skip_readiness=False)
+        fake_c = svc_crash.client.containers.run.return_value
+        fake_c.status = "exited"
+        mock_net = svc_crash.client.networks.create.return_value
+        svc_crash.client.networks.get.side_effect = [
+            __import__("docker.errors").errors.NotFound("not found"),
+            mock_net,
+        ]
+        try:
+            asyncio.run(svc_crash.start_challenge_instance(1, 5, flag="CTF{crash}"))
+            assert False, "Crashed container must raise RuntimeError"
+        except RuntimeError as e:
+            assert "exited" in str(e)
+        fake_c.remove.assert_called_once_with(force=True)
+        assert fake_c.id not in svc_crash._expirations
+        mock_net.remove.assert_called_once()
+
+        # 6c. Timeout de disponibilité -> TimeoutError + nettoyage conteneur & réseau
+        svc_timeout = make_mock_service(skip_readiness=False)
+        fake_c2 = svc_timeout.client.containers.run.return_value
+        mock_net2 = svc_timeout.client.networks.create.return_value
+        svc_timeout.client.networks.get.side_effect = [
+            __import__("docker.errors").errors.NotFound("not found"),
+            mock_net2,
+        ]
+
+        class AlwaysRefusedConn:
+            def __init__(self, host, port, timeout=None):
+                pass
+
+            def request(self, method, path):
+                raise ConnectionRefusedError("still booting")
+
+            def close(self):
+                pass
+
+        with patch("orchestrator.service.http.client.HTTPConnection", AlwaysRefusedConn):
+            try:
+                asyncio.run(svc_timeout.start_challenge_instance(1, 5, flag="CTF{timeout}"))
+                assert False, "Unresponsive container must raise TimeoutError"
+            except TimeoutError:
+                pass
+        fake_c2.remove.assert_called_once_with(force=True)
+        assert fake_c2.id not in svc_timeout._expirations
+        mock_net2.remove.assert_called_once()
+    finally:
+        settings.CONTAINER_READY_TIMEOUT_SECONDS = old_timeout
+        settings.CONTAINER_READY_POLL_INTERVAL_SECONDS = old_interval
+    print("  ✅ Sonde HTTP de disponibilité et nettoyage automatique validés.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DE L'ORCHESTRATEUR VM 2 (CONTRAT RÉSEAU v1.2)")
@@ -170,6 +260,7 @@ if __name__ == "__main__":
     test_hardened_container_launch()
     test_non_ctf_container_protected()
     test_extend_and_expiration_cleanup()
+    test_readiness_probe_and_failure_cleanup()
     print("=" * 60)
     print("🏆 TOUS LES TESTS DE L'ORCHESTRATEUR ONT RÉUSSI !")
     print("=" * 60)

@@ -95,7 +95,7 @@ class DockerManager:
             base_url=settings.ORCHESTRATOR_URL,
             verify=ctx,
             headers=headers,
-            timeout=15.0
+            timeout=httpx.Timeout(45.0, connect=10.0)
         )
 
     async def start_instance(

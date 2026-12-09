@@ -38,6 +38,8 @@ class OrchestratorSettings(BaseSettings):
     MAX_GLOBAL_CONTAINERS: int = 15
     MAX_GLOBAL_RAM_MB: int = 2048
     CLEANUP_INTERVAL_SECONDS: int = 60
+    CONTAINER_READY_TIMEOUT_SECONDS: float = 30.0
+    CONTAINER_READY_POLL_INTERVAL_SECONDS: float = 0.5
 
     model_config = SettingsConfigDict(
         env_file=".env.orchestrator",
