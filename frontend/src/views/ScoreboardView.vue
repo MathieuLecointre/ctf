@@ -8,21 +8,156 @@ import { IS_DEMO_MODE } from '../config/env'
 const userStore = useUserStore()
 
 const DEMO_PLAYERS = [
-  { rank: 1, username: '0xDEADBEEF', solved: 48, total: 50, score: 9850, lastActivity: 'Il y a 3 min', isTop: true, badge: 'GrandMaster' },
-  { rank: 2, username: 'Ghost_Protocol', solved: 45, total: 50, score: 9120, lastActivity: 'Il y a 14 min', isTop: true, badge: 'KernelDev' },
-  { rank: 3, username: 'CyberNinja', solved: 43, total: 50, score: 8650, lastActivity: 'Il y a 32 min', isTop: true, badge: 'WebExploit' },
-  { rank: 4, username: 'System_Failure', solved: 39, total: 50, score: 7800, lastActivity: 'Il y a 1h', isTop: false, badge: 'ReverseEng' },
-  { rank: 5, username: 'Null_Pointer', solved: 38, total: 50, score: 7550, lastActivity: 'Il y a 2h', isTop: false, badge: 'Forensics' },
-  { rank: 6, username: 'SYN_Flood', solved: 35, total: 50, score: 6900, lastActivity: 'Il y a 3h', isTop: false, badge: 'NetSec' },
-  { rank: 7, username: 'BufferBuster', solved: 34, total: 50, score: 6650, lastActivity: 'Il y a 5h', isTop: false, badge: 'Pwn' },
-  { rank: 8, username: 'CryptoCat', solved: 31, total: 50, score: 6100, lastActivity: 'Il y a 6h', isTop: false, badge: 'Crypto' },
-  { rank: 9, username: 'ShadowBroker', solved: 29, total: 50, score: 5750, lastActivity: 'Il y a 9h', isTop: false, badge: 'RedTeam' },
-  { rank: 10, username: 'PacketStorm', solved: 28, total: 50, score: 5400, lastActivity: 'Hier', isTop: false, badge: 'BlueTeam' },
-  { rank: 11, username: 'ZeroDayHunter', solved: 27, total: 50, score: 5150, lastActivity: 'Hier', isTop: false, badge: 'AppSec' },
-  { rank: 12, username: 'RootAccess', solved: 25, total: 50, score: 4800, lastActivity: 'Il y a 2 jours', isTop: false, badge: 'SysAdmin' },
-  { rank: 13, username: 'MalwareDoctor', solved: 24, total: 50, score: 4500, lastActivity: 'Il y a 2 jours', isTop: false, badge: 'Malware' },
-  { rank: 14, username: 'XSS_Lord', solved: 22, total: 50, score: 4100, lastActivity: 'Il y a 3 jours', isTop: false, badge: 'BugHunter' },
-  { rank: 15, username: 'GDB_Wizard', solved: 21, total: 50, score: 3950, lastActivity: 'Il y a 3 jours', isTop: false, badge: 'Assembly' },
+  {
+    rank: 1,
+    username: '0xDEADBEEF',
+    solved: 48,
+    total: 50,
+    score: 9850,
+    lastActivity: 'Il y a 3 min',
+    isTop: true,
+    badge: 'GrandMaster',
+  },
+  {
+    rank: 2,
+    username: 'Ghost_Protocol',
+    solved: 45,
+    total: 50,
+    score: 9120,
+    lastActivity: 'Il y a 14 min',
+    isTop: true,
+    badge: 'KernelDev',
+  },
+  {
+    rank: 3,
+    username: 'CyberNinja',
+    solved: 43,
+    total: 50,
+    score: 8650,
+    lastActivity: 'Il y a 32 min',
+    isTop: true,
+    badge: 'WebExploit',
+  },
+  {
+    rank: 4,
+    username: 'System_Failure',
+    solved: 39,
+    total: 50,
+    score: 7800,
+    lastActivity: 'Il y a 1h',
+    isTop: false,
+    badge: 'ReverseEng',
+  },
+  {
+    rank: 5,
+    username: 'Null_Pointer',
+    solved: 38,
+    total: 50,
+    score: 7550,
+    lastActivity: 'Il y a 2h',
+    isTop: false,
+    badge: 'Forensics',
+  },
+  {
+    rank: 6,
+    username: 'SYN_Flood',
+    solved: 35,
+    total: 50,
+    score: 6900,
+    lastActivity: 'Il y a 3h',
+    isTop: false,
+    badge: 'NetSec',
+  },
+  {
+    rank: 7,
+    username: 'BufferBuster',
+    solved: 34,
+    total: 50,
+    score: 6650,
+    lastActivity: 'Il y a 5h',
+    isTop: false,
+    badge: 'Pwn',
+  },
+  {
+    rank: 8,
+    username: 'CryptoCat',
+    solved: 31,
+    total: 50,
+    score: 6100,
+    lastActivity: 'Il y a 6h',
+    isTop: false,
+    badge: 'Crypto',
+  },
+  {
+    rank: 9,
+    username: 'ShadowBroker',
+    solved: 29,
+    total: 50,
+    score: 5750,
+    lastActivity: 'Il y a 9h',
+    isTop: false,
+    badge: 'RedTeam',
+  },
+  {
+    rank: 10,
+    username: 'PacketStorm',
+    solved: 28,
+    total: 50,
+    score: 5400,
+    lastActivity: 'Hier',
+    isTop: false,
+    badge: 'BlueTeam',
+  },
+  {
+    rank: 11,
+    username: 'ZeroDayHunter',
+    solved: 27,
+    total: 50,
+    score: 5150,
+    lastActivity: 'Hier',
+    isTop: false,
+    badge: 'AppSec',
+  },
+  {
+    rank: 12,
+    username: 'RootAccess',
+    solved: 25,
+    total: 50,
+    score: 4800,
+    lastActivity: 'Il y a 2 jours',
+    isTop: false,
+    badge: 'SysAdmin',
+  },
+  {
+    rank: 13,
+    username: 'MalwareDoctor',
+    solved: 24,
+    total: 50,
+    score: 4500,
+    lastActivity: 'Il y a 2 jours',
+    isTop: false,
+    badge: 'Malware',
+  },
+  {
+    rank: 14,
+    username: 'XSS_Lord',
+    solved: 22,
+    total: 50,
+    score: 4100,
+    lastActivity: 'Il y a 3 jours',
+    isTop: false,
+    badge: 'BugHunter',
+  },
+  {
+    rank: 15,
+    username: 'GDB_Wizard',
+    solved: 21,
+    total: 50,
+    score: 3950,
+    lastActivity: 'Il y a 3 jours',
+    isTop: false,
+    badge: 'Assembly',
+  },
 ]
 
 const players = ref(IS_DEMO_MODE ? [...DEMO_PLAYERS] : [])
@@ -53,15 +188,16 @@ onMounted(async () => {
       players.value = apiPlayers.map((p, idx) => ({
         rank: p.rank ?? idx + 1,
         username: p.username || p.pseudo || 'Joueur',
-        solved: p.solved ?? p.defis_resolus ?? 0,
-        total: p.total ?? 7,
+        solved: p.nb_resolus ?? p.solved ?? 0,
+        total: p.nb_defis_total ?? 7,
         score: p.score ?? 0,
-        lastActivity: p.lastActivity || p.last_activity || '—',
+        lastActivity: p.last_flag_date ? new Date(p.last_flag_date).toLocaleString('fr-FR') : '—',
         isTop: (p.rank ?? idx + 1) <= 3,
-        badge: p.badge || 'Joueur'
+        badge: p.badges?.[0] ?? 'Joueur',
       }))
     } catch (err) {
-      loadError.value = err?.response?.data?.detail || 'Impossible de charger le classement depuis le serveur.'
+      loadError.value =
+        err?.response?.data?.detail || 'Impossible de charger le classement depuis le serveur.'
       players.value = []
     } finally {
       isLoading.value = false
@@ -81,18 +217,18 @@ function handleRealtimeScore(data) {
   if (targetPlayer) {
     targetPlayer.score += data.pointsAdded
     targetPlayer.solved = Math.min(targetPlayer.total, targetPlayer.solved + 1)
-    targetPlayer.lastActivity = 'À l\'instant'
+    targetPlayer.lastActivity = "À l'instant"
   } else {
     // If player wasn't in top 15, add dynamically
     players.value.push({
       rank: players.value.length + 1,
       username: data.username,
       solved: 1,
-      total: 50,
+      total: players.value[0]?.total ?? 7,
       score: data.pointsAdded,
-      lastActivity: 'À l\'instant',
+      lastActivity: "À l'instant",
       isTop: false,
-      badge: 'Challenger'
+      badge: 'Challenger',
     })
   }
 
@@ -111,7 +247,11 @@ function handleRealtimeScore(data) {
     username: data.username,
     pointsAdded: data.pointsAdded,
     challengeTitle: data.challengeTitle,
-    time: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+    time: new Date().toLocaleTimeString('fr-FR', {
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    }),
   }
 
   setTimeout(() => {
@@ -153,7 +293,9 @@ const getRankDisplay = (rank) => {
           </span>
           <span class="mx-1 text-slate-600">•</span>
           <!-- WebSocket Live Pill -->
-          <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/40 text-[10px] font-mono font-bold text-emerald-400">
+          <span
+            class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/10 border border-emerald-500/40 text-[10px] font-mono font-bold text-emerald-400"
+          >
             <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping"></span>
             WEBSOCKET TEMPS RÉEL{{ IS_DEMO_MODE ? ' (SIMULÉ)' : '' }}
           </span>
@@ -187,7 +329,9 @@ const getRankDisplay = (rank) => {
       class="bg-[#162545]/80 border border-[#7ec8ff]/60 rounded-lg p-3 flex items-center justify-between text-xs font-mono shadow-lg transition-all animate-fadeIn"
     >
       <div class="flex items-center gap-3">
-        <span class="px-2 py-0.5 rounded bg-[#7ec8ff]/20 text-[#7ec8ff] font-bold text-[10px] uppercase">
+        <span
+          class="px-2 py-0.5 rounded bg-[#7ec8ff]/20 text-[#7ec8ff] font-bold text-[10px] uppercase"
+        >
           LIVE FEED
         </span>
         <span class="text-white">
@@ -205,14 +349,18 @@ const getRankDisplay = (rank) => {
       class="bg-gradient-to-r from-[#004e7a]/40 via-[#162545] to-[#ff3e3e]/20 border border-[#7ec8ff]/40 rounded-lg p-4 flex items-center justify-between shadow-lg"
     >
       <div class="flex items-center gap-4">
-        <div class="w-10 h-10 rounded-lg bg-[#004e7a] border border-[#7ec8ff] flex items-center justify-center font-mono font-bold text-sm text-[#7ec8ff]">
+        <div
+          class="w-10 h-10 rounded-lg bg-[#004e7a] border border-[#7ec8ff] flex items-center justify-center font-mono font-bold text-sm text-[#7ec8ff]"
+        >
           #{{ userStore.rank ?? '—' }}
         </div>
         <div>
           <div class="text-xs font-mono text-[#7ec8ff] uppercase font-semibold">Votre Position</div>
           <div class="text-sm font-bold text-white font-mono flex items-center gap-2">
             <span>{{ userStore.username }}</span>
-            <span class="px-2 py-0.5 rounded bg-[#ff3e3e]/20 text-[#ff3e3e] text-[10px] font-mono">VOUS</span>
+            <span class="px-2 py-0.5 rounded bg-[#ff3e3e]/20 text-[#ff3e3e] text-[10px] font-mono"
+              >VOUS</span
+            >
           </div>
         </div>
       </div>
@@ -223,20 +371,39 @@ const getRankDisplay = (rank) => {
     </div>
 
     <!-- Leaderboard Table Container -->
-    <div class="relative bg-[#162545]/40 border border-[#333f59] rounded-lg p-6 backdrop-blur-sm space-y-6">
+    <div
+      class="relative bg-[#162545]/40 border border-[#333f59] rounded-lg p-6 backdrop-blur-sm space-y-6"
+    >
       <!-- Tech Corner Brackets -->
-      <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"></span>
-      <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"></span>
-      <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"></span>
-      <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"></span>
+      <span
+        class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+      ></span>
+      <span
+        class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+      ></span>
+      <span
+        class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+      ></span>
+      <span
+        class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+      ></span>
 
       <!-- Controls: Search & Tabs -->
-      <div class="flex flex-col sm:flex-row items-center justify-between gap-4 pb-4 border-b border-[#333f59]/60">
+      <div
+        class="flex flex-col sm:flex-row items-center justify-between gap-4 pb-4 border-b border-[#333f59]/60"
+      >
         <!-- Search filter -->
         <div class="relative w-full sm:w-72">
-          <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 pointer-events-none">
+          <span
+            class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400 pointer-events-none"
+          >
             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2.5"
+                d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+              />
             </svg>
           </span>
           <input
@@ -249,7 +416,8 @@ const getRankDisplay = (rank) => {
 
         <!-- Counter info -->
         <div class="text-xs font-mono text-slate-400">
-          Affichage de <span class="text-white font-bold">{{ paginatedPlayers.length }}</span> sur <span class="text-white font-bold">{{ filteredPlayers.length }}</span> hackers
+          Affichage de <span class="text-white font-bold">{{ paginatedPlayers.length }}</span> sur
+          <span class="text-white font-bold">{{ filteredPlayers.length }}</span> hackers
         </div>
       </div>
 
@@ -257,7 +425,9 @@ const getRankDisplay = (rank) => {
       <div class="overflow-x-auto">
         <table class="w-full text-left font-rajdhani border-collapse">
           <thead>
-            <tr class="border-b border-[#333f59] text-xs font-bold uppercase tracking-wider text-slate-400">
+            <tr
+              class="border-b border-[#333f59] text-xs font-bold uppercase tracking-wider text-slate-400"
+            >
               <th class="py-3 px-4 w-16 text-center">Rang</th>
               <th class="py-3 px-4">Hackeur</th>
               <th class="py-3 px-4 hidden md:table-cell">Spécialité</th>
@@ -328,7 +498,9 @@ const getRankDisplay = (rank) => {
 
               <!-- Badge / Speciality -->
               <td class="py-3.5 px-4 hidden md:table-cell">
-                <span class="px-2.5 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[11px] font-mono text-[#7ec8ff]">
+                <span
+                  class="px-2.5 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[11px] font-mono text-[#7ec8ff]"
+                >
                   {{ player.badge }}
                 </span>
               </td>
@@ -337,10 +509,14 @@ const getRankDisplay = (rank) => {
               <td class="py-3.5 px-4 text-center font-mono text-slate-300">
                 <div class="flex items-center justify-center gap-2">
                   <span>{{ player.solved }}/{{ player.total }}</span>
-                  <div class="w-16 h-1.5 rounded-full bg-[#0a1a2f] border border-[#333f59] overflow-hidden hidden sm:block">
+                  <div
+                    class="w-16 h-1.5 rounded-full bg-[#0a1a2f] border border-[#333f59] overflow-hidden hidden sm:block"
+                  >
                     <div
                       class="h-full bg-gradient-to-r from-[#004e7a] to-[#7ec8ff]"
-                      :style="{ width: `${(player.solved / player.total) * 100}%` }"
+                      :style="{
+                        width: `${Math.min(100, (player.solved / (player.total || 1)) * 100)}%`,
+                      }"
                     ></div>
                   </div>
                 </div>
@@ -355,10 +531,13 @@ const getRankDisplay = (rank) => {
               <td class="py-3.5 px-4 text-right font-mono font-bold text-base">
                 <span
                   :class="[
-                    recentlyUpdatedUsername === player.username ? 'text-[#7ec8ff] scale-110 inline-block font-black transition-transform' :
-                    player.rank === 1 ? 'text-[#ffcc00]' :
-                    player.rank <= 3 ? 'text-[#7ec8ff]' :
-                    'text-slate-100'
+                    recentlyUpdatedUsername === player.username
+                      ? 'text-[#7ec8ff] scale-110 inline-block font-black transition-transform'
+                      : player.rank === 1
+                        ? 'text-[#ffcc00]'
+                        : player.rank <= 3
+                          ? 'text-[#7ec8ff]'
+                          : 'text-slate-100',
                   ]"
                 >
                   {{ player.score.toLocaleString('fr-FR') }} pts
@@ -385,7 +564,9 @@ const getRankDisplay = (rank) => {
       </div>
 
       <!-- Pagination Controls -->
-      <div class="flex items-center justify-between pt-4 border-t border-[#333f59]/60 font-rajdhani text-xs font-bold uppercase tracking-wider">
+      <div
+        class="flex items-center justify-between pt-4 border-t border-[#333f59]/60 font-rajdhani text-xs font-bold uppercase tracking-wider"
+      >
         <button
           type="button"
           :disabled="currentPage === 1"
@@ -404,7 +585,7 @@ const getRankDisplay = (rank) => {
               currentPage === page
                 ? 'bg-[#004e7a] text-white border-[#7ec8ff]'
                 : 'bg-[#0a1a2f] text-slate-400 border-[#333f59] hover:text-white',
-              'w-8 h-8 rounded border flex items-center justify-center font-mono transition-colors cursor-pointer'
+              'w-8 h-8 rounded border flex items-center justify-center font-mono transition-colors cursor-pointer',
             ]"
             @click="currentPage = page"
           >

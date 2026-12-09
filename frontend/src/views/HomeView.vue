@@ -182,6 +182,15 @@ const leaderboard = computed(() => {
     <!-- HERO SECTION                               -->
     <!-- ========================================== -->
     <section class="space-y-8">
+      <!-- Brand Logo -->
+      <div>
+        <img
+          src="/branding/kraken_logo_v3.svg"
+          alt="Kraken"
+          class="h-16 sm:h-20 w-auto object-contain"
+        />
+      </div>
+
       <!-- Tag Category -->
       <div class="flex items-center gap-2">
         <span class="w-2 h-2 bg-[#ff3e3e]"></span>

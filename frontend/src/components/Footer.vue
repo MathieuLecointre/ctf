@@ -9,10 +9,13 @@ import { RouterLink } from 'vue-router'
       <div class="grid grid-cols-1 md:grid-cols-4 gap-8 mb-12">
         <!-- Col 1: Brand Info -->
         <div class="space-y-3">
-          <div class="flex items-center space-x-1.5 select-none">
-            <span class="text-xl font-black text-white font-inter">CTF</span>
-            <span class="text-xl font-black text-[#ff3e3e] font-inter">UPJV</span>
-          </div>
+          <RouterLink to="/" class="inline-flex items-center select-none">
+            <img
+              src="/branding/kraken_logo_v3.svg"
+              alt="Kraken"
+              class="h-12 w-auto object-contain"
+            />
+          </RouterLink>
           <p class="text-xs text-slate-400 leading-relaxed max-w-xs">
             Plateforme d'entraînement en cybersécurité offensive. Apprends en cassant — éthiquement, gratuitement, depuis 2026.
           </p>
@@ -69,7 +72,7 @@ import { RouterLink } from 'vue-router'
           <span>TOUS LES SYSTÈMES OPÉRATIONNELS</span>
         </div>
         <div class="flex items-center gap-2">
-          <span>CTF UPJV © 2026</span>
+          <span>Kraken © 2026</span>
           <span class="text-[#ff3e3e] font-bold">|</span>
         </div>
       </div>

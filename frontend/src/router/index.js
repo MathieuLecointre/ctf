@@ -50,15 +50,28 @@ const router = createRouter({
 
 /**
  * Global Navigation Guard:
- * 1. Restricts access to routes flagged with requiresAuth (e.g. /profile, /admin/challenges)
- * 2. Restricts access to routes flagged with requiresAdmin (only userStore.isAdmin allowed)
+ * 1. Restores session from token on page reload (F5)
+ * 2. Restricts access to routes flagged with requiresAuth (e.g. /challenges, /profile, /admin/challenges)
+ * 3. Restricts access to routes flagged with requiresAdmin (only userStore.isAdmin allowed)
  */
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   const userStore = useUserStore()
 
-  // 1. Authentication check
-  const hasToken = typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'))
-  if (to.meta.requiresAuth && (!userStore.isAuthenticated || !hasToken)) {
+  // 0. Restore user profile if a token exists in localStorage (e.g. after F5)
+  const hasInitialToken =
+    typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'))
+  if (hasInitialToken && !userStore.isAuthenticated) {
+    try {
+      await userStore.fetchProfile()
+    } catch {
+      // 401 -> token removed by API interceptor
+    }
+  }
+
+  // 1. Authentication check (re-check localStorage in case fetchProfile cleared an expired token)
+  const hasValidToken =
+    typeof localStorage !== 'undefined' && Boolean(localStorage.getItem('token'))
+  if (to.meta.requiresAuth && (!userStore.isAuthenticated || !hasValidToken)) {
     console.warn(`[Router / Guard] Accès refusé à ${to.path}. Redirection vers /login.`)
     return next({ name: 'login', query: { redirect: to.fullPath } })
   }
@@ -72,7 +85,7 @@ router.beforeEach((to, from, next) => {
       title: 'ACCÈS REFUSÉ',
       category: 'FIRST_BLOOD',
       message: 'Zone restreinte : Privilèges Administrateur requis.',
-      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+      timestamp: new Date().toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' }),
     })
     return next({ name: 'home' })
   }
