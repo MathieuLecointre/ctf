@@ -1,5 +1,5 @@
 -- =============================================================================
---  CTF UPJV — Tests des règles métier (v1.7)
+--  CTF UPJV — Tests des règles métier (v1.8)
 --  Chaque test essaie volontairement de tricher : les lignes ERROR sont ATTENDUES.
 --  Lancer sur une base fraîchement initialisée (après le seed).
 -- =============================================================================
@@ -102,3 +102,9 @@ SELECT count(*) AS scores_negatifs FROM v_score_joueur WHERE score < 0;
 
 \echo '--- T24 rangs uniques au classement, meme a score egal (attendu : 0)'
 SELECT count(*) - count(DISTINCT rang) AS rangs_en_double FROM v_scoreboard;
+
+\echo '--- T25 donnees de demo coherentes : aucun point gagne sur un defi inactif ou non web (attendu : 0)'
+SELECT count(*) AS points_hors_defis_jouables FROM soumission s JOIN challenge c USING (id_challenge)
+WHERE s.est_valide AND (c.type_acces <> 'web' OR NOT c.est_actif)
+  AND s.id_utilisateur IN (SELECT id_utilisateur FROM utilisateur WHERE email LIKE '%@ctf-upjv.test');
+
