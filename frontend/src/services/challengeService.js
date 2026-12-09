@@ -163,7 +163,7 @@ export const challengeService = {
    */
   async startInstance(challengeId) {
     try {
-      const response = await api.post('/instances', { challenge_id: challengeId })
+      const response = await api.post('/instances', { challenge_id: challengeId }, { timeout: 45000 })
       const data = response.data || {}
       return {
         ...data,
