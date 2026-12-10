@@ -13,6 +13,8 @@
     "format": "prettier --write --experimental-cli src/"
   },
   "dependencies": {
+    "@fontsource/inter": "^5.3.1",
+    "@fontsource/rajdhani": "^5.3.1",
     "axios": "^1.21.1",
     "pinia": "^4.0.3",
     "vue": "^3.5.42",
