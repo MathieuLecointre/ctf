@@ -85,6 +85,7 @@ CREATE TABLE challenge (
     CONSTRAINT fk_challenge_auteur      FOREIGN KEY (id_auteur)    REFERENCES utilisateur (id_utilisateur) ON DELETE SET NULL,
     CONSTRAINT ck_challenge_difficulte  CHECK (difficulte BETWEEN 1 AND 5),
     CONSTRAINT ck_challenge_points      CHECK (points > 0),
+    CONSTRAINT ck_challenge_points_multiple_5 CHECK (points % 5 = 0),   -- scores toujours ronds (V008)
     CONSTRAINT ck_challenge_type_flag   CHECK (type_flag IN ('statique', 'dynamique')),
     CONSTRAINT ck_challenge_flag_hash   CHECK (flag_hash IS NULL OR flag_hash ~ '^[0-9a-f]{64}$'),
     CONSTRAINT ck_challenge_flag_coherent CHECK ((type_flag = 'statique') = (flag_hash IS NOT NULL)),  -- statique <=> hash stocké
@@ -217,7 +218,8 @@ CREATE TABLE indice (
     CONSTRAINT fk_indice_challenge  FOREIGN KEY (id_challenge) REFERENCES challenge (id_challenge) ON DELETE CASCADE,
     CONSTRAINT uq_indice_ordre      UNIQUE (id_challenge, ordre),
     CONSTRAINT ck_indice_ordre      CHECK (ordre >= 1),
-    CONSTRAINT ck_indice_cout       CHECK (cout_points >= 0)
+    CONSTRAINT ck_indice_cout       CHECK (cout_points >= 0),
+    CONSTRAINT ck_indice_cout_multiple_5 CHECK (cout_points % 5 = 0)
 );
 
 CREATE TABLE indice_debloque (
@@ -238,7 +240,8 @@ CREATE TABLE defi_du_jour (
     bonus_points  INT   NOT NULL DEFAULT 0,
     CONSTRAINT pk_defi_du_jour   PRIMARY KEY (date_jour),
     CONSTRAINT fk_defi_challenge FOREIGN KEY (id_challenge) REFERENCES challenge (id_challenge) ON DELETE CASCADE,
-    CONSTRAINT ck_defi_bonus     CHECK (bonus_points >= 0)
+    CONSTRAINT ck_defi_bonus     CHECK (bonus_points >= 0),
+    CONSTRAINT ck_defi_bonus_multiple_5 CHECK (bonus_points % 5 = 0)
 );
 
 -- -----------------------------------------------------------------------------
