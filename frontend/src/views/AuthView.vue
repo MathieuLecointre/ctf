@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 
@@ -7,7 +7,18 @@ const router = useRouter()
 const route = useRoute()
 const userStore = useUserStore()
 
-const activeTab = ref('login') // 'login' | 'register'
+const activeTab = ref(route.query.tab === 'register' ? 'register' : 'login') // 'login' | 'register'
+
+watch(
+  () => route.query.tab,
+  (tab) => {
+    if (tab === 'register' || tab === 'login') {
+      if (activeTab.value !== tab) {
+        switchTab(tab)
+      }
+    }
+  },
+)
 const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')

@@ -1,10 +1,12 @@
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { useRoute } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 import wsService from '../services/wsService'
 import challengeService from '../services/challengeService'
 import { IS_DEMO_MODE } from '../config/env'
 
+const route = useRoute()
 const userStore = useUserStore()
 
 const DEMO_PLAYERS = [
@@ -164,8 +166,18 @@ const players = ref(IS_DEMO_MODE ? [...DEMO_PLAYERS] : [])
 const loadError = ref('')
 const isLoading = ref(false)
 
-const searchQuery = ref('')
+const searchQuery = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const currentPage = ref(1)
+
+watch(
+  () => route.query.q,
+  (nextQ) => {
+    if (typeof nextQ === 'string') {
+      searchQuery.value = nextQ
+      currentPage.value = 1
+    }
+  },
+)
 const itemsPerPage = 10
 const recentlyUpdatedUsername = ref(null)
 const lastLiveEvent = ref(null)

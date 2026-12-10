@@ -1,5 +1,6 @@
 <script setup>
-import { ref, computed, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import challengeService, {
   INSTANCE_STATUS_META,
   normalizeInstanceStatus,
@@ -11,6 +12,8 @@ import { useUserStore } from '../stores/userStore'
 import wsService from '../services/wsService'
 import { IS_DEMO_MODE } from '../config/env'
 
+const route = useRoute()
+const router = useRouter()
 const notifStore = useNotificationStore()
 const userStore = useUserStore()
 
@@ -29,8 +32,46 @@ const challenges = computed(() => {
 const selectedChallenge = ref(IS_DEMO_MODE ? challenges.value[0] || null : null)
 const challengeDetailRef = ref(null)
 const selectedCategoryFilter = ref('ALL')
+const searchFilter = ref(typeof route.query.q === 'string' ? route.query.q : '')
 const flagInput = ref('')
 const flagFeedback = ref({ message: '', type: '' })
+
+function applyRouteChallengeSelection() {
+  const rawId = typeof route.query.challenge === 'string' ? route.query.challenge.trim() : ''
+  const rawQ = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  searchFilter.value = rawQ
+
+  if (rawId && challenges.value.length > 0) {
+    const found = challenges.value.find((c) => String(c.id) === rawId)
+    if (found) {
+      selectedCategoryFilter.value = 'ALL'
+      selectChallenge(found)
+      return true
+    }
+  }
+  if (rawQ && filteredChallenges.value.length > 0) {
+    selectedCategoryFilter.value = 'ALL'
+    selectChallenge(filteredChallenges.value[0])
+    return true
+  }
+  return false
+}
+
+function clearSearchFilter() {
+  searchFilter.value = ''
+  if (route.query.q) {
+    const nextQuery = { ...route.query }
+    delete nextQuery.q
+    router.replace({ path: '/challenges', query: nextQuery })
+  }
+}
+
+watch(
+  () => [route.query.challenge, route.query.q],
+  () => {
+    applyRouteChallengeSelection()
+  },
+)
 
 let unsubscribeWs = null
 
@@ -44,7 +85,7 @@ onMounted(async () => {
     challengesLoadError.value = ''
     try {
       apiChallenges.value = await challengeService.getChallenges()
-      if (challenges.value.length > 0) {
+      if (!applyRouteChallengeSelection() && challenges.value.length > 0) {
         selectedChallenge.value = challenges.value[0]
       }
       await syncActiveInstances()
@@ -110,10 +151,19 @@ const categoriesList = [
 ]
 
 const filteredChallenges = computed(() => {
-  if (selectedCategoryFilter.value === 'ALL') {
-    return challenges.value
-  }
-  return challenges.value.filter((c) => c.category === selectedCategoryFilter.value)
+  const byCategory =
+    selectedCategoryFilter.value === 'ALL'
+      ? challenges.value
+      : challenges.value.filter((c) => c.category === selectedCategoryFilter.value)
+
+  const q = searchFilter.value.trim().toLowerCase()
+  if (!q) return byCategory
+  return byCategory.filter((c) => {
+    const title = (c.title || c.titre || '').toLowerCase()
+    const cat = (c.category || c.categorie || '').toLowerCase()
+    const desc = (c.description || '').toLowerCase()
+    return title.includes(q) || cat.includes(q) || desc.includes(q)
+  })
 })
 
 const filteredPreviewChallenges = computed(() => {
@@ -890,6 +940,16 @@ onUnmounted(() => {
                 >
                   {{ filteredChallenges.length }}
                 </span>
+                <button
+                  v-if="searchFilter.trim()"
+                  type="button"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded bg-[#004e7a]/50 border border-[#7ec8ff]/60 text-[11px] font-mono text-[#7ec8ff] hover:bg-[#004e7a] hover:text-white transition-colors cursor-pointer"
+                  title="Effacer le filtre de recherche"
+                  @click="clearSearchFilter"
+                >
+                  <span>Recherche : « {{ searchFilter.trim() }} »</span>
+                  <span aria-hidden="true">✕</span>
+                </button>
               </div>
 
               <!-- Filter tabs -->
