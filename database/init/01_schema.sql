@@ -43,11 +43,14 @@ CREATE TABLE utilisateur (
     github_url              VARCHAR(255),
     discord_pseudo          VARCHAR(50),
     x_url                   VARCHAR(255),
+    totp_secret_chiffre     VARCHAR(255),                   -- secret TOTP Base32 chiffré (Fernet), JAMAIS en clair
+    totp_actif              BOOLEAN      NOT NULL DEFAULT false,
     CONSTRAINT pk_utilisateur        PRIMARY KEY (id_utilisateur),
     CONSTRAINT ck_utilisateur_role   CHECK (role IN ('joueur', 'admin')),
     CONSTRAINT ck_utilisateur_pseudo CHECK (pseudo ~ '^[A-Za-z0-9_.-]{3,50}$'),
     CONSTRAINT ck_utilisateur_email  CHECK (email ~ '^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$'),
-    CONSTRAINT ck_utilisateur_ban    CHECK (est_banni = (date_bannissement IS NOT NULL))
+    CONSTRAINT ck_utilisateur_ban    CHECK (est_banni = (date_bannissement IS NOT NULL)),
+    CONSTRAINT ck_utilisateur_totp   CHECK (NOT totp_actif OR totp_secret_chiffre IS NOT NULL)
 );
 -- Unicité insensible à la casse ("DarkHack3r" = "darkhack3r")
 CREATE UNIQUE INDEX uq_utilisateur_pseudo ON utilisateur (lower(pseudo));
