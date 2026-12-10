@@ -21,11 +21,16 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
 
-    # Securite & JWT
+    # Securite, JWT & 2FA TOTP (RFC 6238)
     JWT_SECRET_KEY: str = "secret-key-change-in-production-ctf-platform-but5"
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 120
     FLAG_SECRET: str = "ctf-upjv-secret-key-for-dynamic-hmac-flags-2026"
+    TOTP_ISSUER_NAME: str = "CTF UPJV"
+    TOTP_ENCRYPTION_KEY: Optional[str] = None
+    REQUIRE_ADMIN_TOTP: bool = True
+    TOTP_TEMP_TOKEN_TTL_SECONDS: int = 300
+    TOTP_MAX_VERIFY_ATTEMPTS: int = 5
 
     # Base de donnees PostgreSQL (fournie par AGEA)
     DATABASE_URL: str = "postgresql+asyncpg://user:pass@localhost:5432/ctf"

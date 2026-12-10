@@ -101,6 +101,9 @@ class UserResponse(UserBase):
     avatar_url: Optional[str] = None
     github_url: Optional[str] = None
     discord_pseudo: Optional[str] = None
+    totp_actif: bool = False
+    totp_enabled: bool = False
+    totp_setup_required: bool = False
     solved_challenges: List[Dict[str, Any]] = []
 
     model_config = ConfigDict(from_attributes=True)
@@ -117,16 +120,63 @@ class UserResponse(UserBase):
             self.is_banned = self.est_banni
         elif self.is_banned and not self.est_banni:
             self.est_banni = self.is_banned
+        if self.totp_actif and not self.totp_enabled:
+            self.totp_enabled = True
+        elif self.totp_enabled and not self.totp_actif:
+            self.totp_actif = True
         return self
 
 
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
+    requires_2fa: bool = False
     role: str
     id_utilisateur: int
     pseudo: str
     user: Optional[Dict[str, Any]] = None
+
+
+class TwoFactorChallengeResponse(BaseModel):
+    requires_2fa: bool = True
+    temp_token: str
+    expires_in: int = 300
+    message: str = "Code de vérification TOTP requis."
+
+
+class TwoFactorSetupResponse(BaseModel):
+    secret: str
+    otpauth_uri: str
+    qr_code: str
+
+
+class TwoFactorEnableRequest(BaseModel):
+    code: str = Field(..., min_length=6, max_length=12, examples=["123456"])
+
+
+class TwoFactorVerifyRequest(BaseModel):
+    temp_token: str = Field(..., min_length=16)
+    code: str = Field(..., min_length=6, max_length=12, examples=["123456"])
+
+
+class TwoFactorDisableRequest(BaseModel):
+    password: Optional[str] = None
+    mot_de_passe: Optional[str] = None
+    code: Optional[str] = Field(None, min_length=6, max_length=12, examples=["123456"])
+
+    @model_validator(mode="after")
+    def reconcile_password(self):
+        if not self.password and not self.mot_de_passe:
+            raise ValueError("Le mot de passe (password ou mot_de_passe) est requis.")
+        if not self.password:
+            self.password = self.mot_de_passe
+        return self
+
+
+class TwoFactorStatusResponse(BaseModel):
+    totp_actif: bool
+    totp_enabled: bool
+    message: str
 
 
 class TokenPayload(BaseModel):

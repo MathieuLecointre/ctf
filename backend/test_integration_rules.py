@@ -97,6 +97,10 @@ def test_fastapi_routes():
     assert "/health" in paths
     assert "/api/health" in paths
     assert "/api/auth/login" in paths
+    assert "/api/auth/2fa/setup" in paths
+    assert "/api/auth/2fa/enable" in paths
+    assert "/api/auth/2fa/verify" in paths
+    assert "/api/auth/2fa/disable" in paths
     assert "/api/challenges" in paths
     assert "/api/instances" in paths
     assert "get" in openapi_schema["paths"]["/api/instances"], "GET /api/instances required by frontend challengeService.getInstances()"
@@ -242,6 +246,210 @@ def test_register_password_confirmation_and_mtls_timeout():
     print("  ✅ Validation confirmation mot de passe et timeout mTLS 45s validés.")
 
 
+def test_totp_2fa_full_flow():
+    print("[*] 9. Test complet 2FA TOTP (chiffrement Fernet, QR PNG, anti-rejeu, 5 essais, admin)...")
+    import base64
+    from fastapi import HTTPException
+    import pyotp
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from backend.api.deps import get_current_admin
+    from backend.api.routes_auth import disable_2fa, enable_2fa, login_json, setup_2fa, verify_2fa_login
+    from backend.core.security import get_password_hash
+    from backend.core.totp import (
+        build_provisioning_uri,
+        consume_login_challenge,
+        create_login_challenge,
+        decrypt_totp_secret,
+        encrypt_totp_secret,
+        generate_qr_data_uri,
+        generate_totp_secret,
+        get_login_challenge,
+        mark_totp_step_used,
+        record_failed_attempt,
+        verify_totp_code,
+    )
+    from backend.models.schemas import (
+        TwoFactorDisableRequest,
+        TwoFactorEnableRequest,
+        TwoFactorVerifyRequest,
+        UserLogin,
+    )
+
+    # 9a. Chiffrement Fernet + QR code PNG base64
+    secret = generate_totp_secret()
+    encrypted = encrypt_totp_secret(secret)
+    assert encrypted != secret and secret not in encrypted
+    assert decrypt_totp_secret(encrypted) == secret
+
+    uri = build_provisioning_uri(secret, "alice")
+    assert uri.startswith("otpauth://totp/") and "CTF%20UPJV" in uri
+    qr_uri = generate_qr_data_uri(uri)
+    assert qr_uri.startswith("data:image/png;base64,")
+    png_bytes = base64.b64decode(qr_uri.split(",", 1)[1])
+    assert png_bytes[:8] == b"\x89PNG\r\n\x1a\n"
+
+    # 9b. Vérification TOTP (code valide avec espace + code invalide)
+    valid_code = pyotp.TOTP(secret).now()
+    step = verify_totp_code(secret, f"{valid_code[:3]} {valid_code[3:]}")
+    assert step is not None
+    assert verify_totp_code(secret, "000000" if valid_code != "000000" else "999999") is None
+    assert verify_totp_code(secret, "abcdef") is None
+
+    async def _run_async_totp_checks():
+        with patch("backend.core.totp.get_redis_client", new=AsyncMock(return_value=None)):
+            # 9c. Anti-rejeu atomique
+            assert await mark_totp_step_used(999, 123456) is True
+            assert await mark_totp_step_used(999, 123456) is False
+
+            # 9d. Challenge temporaire + blocage après 5 échecs + usage unique
+            tok1, ttl1 = await create_login_challenge(42)
+            assert ttl1 == settings.TOTP_TEMP_TOKEN_TTL_SECONDS
+            ch = await get_login_challenge(tok1)
+            assert ch["user_id"] == 42 and ch["attempts"] == 0
+            for i in range(1, settings.TOTP_MAX_VERIFY_ATTEMPTS):
+                attempts, locked = await record_failed_attempt(tok1)
+                assert attempts == i and locked is False
+            attempts, locked = await record_failed_attempt(tok1)
+            assert attempts == settings.TOTP_MAX_VERIFY_ATTEMPTS and locked is True
+            assert await get_login_challenge(tok1) is None
+
+            tok2, _ = await create_login_challenge(42)
+            assert await consume_login_challenge(tok2) is True
+            assert await consume_login_challenge(tok2) is False
+
+            # 9e. Parcours complet des handlers API (setup -> enable -> login -> verify -> disable)
+            pwd_plain = "SuperSecret123!"
+            player = Utilisateur(
+                id_utilisateur=77,
+                pseudo="alice_2fa",
+                email="alice2fa@ctf.local",
+                mot_de_passe_hash=get_password_hash(pwd_plain),
+                role="joueur",
+                est_banni=False,
+                totp_actif=False,
+                totp_secret_chiffre=None,
+                date_inscription=datetime.now(timezone.utc),
+            )
+            fake_db = AsyncMock()
+            fake_db.commit = AsyncMock()
+
+            # Setup
+            setup_res = await setup_2fa(current_user=player, db=fake_db)
+            assert setup_res.qr_code.startswith("data:image/png;base64,")
+            assert player.totp_actif is False
+            assert player.totp_secret_chiffre is not None and setup_res.secret not in player.totp_secret_chiffre
+
+            # Enable avec mauvais code -> 400
+            try:
+                await enable_2fa(
+                    body=TwoFactorEnableRequest(code="000000" if pyotp.TOTP(setup_res.secret).now() != "000000" else "999999"),
+                    current_user=player,
+                    db=fake_db,
+                )
+                assert False, "Wrong TOTP code must fail enable_2fa"
+            except HTTPException as exc:
+                assert exc.status_code == 400
+
+            # Enable avec bon code -> totp_actif = True
+            good_setup_code = pyotp.TOTP(setup_res.secret).now()
+            enable_res = await enable_2fa(
+                body=TwoFactorEnableRequest(code=good_setup_code),
+                current_user=player,
+                db=fake_db,
+            )
+            assert enable_res.totp_actif is True and player.totp_actif is True
+
+            # Login avec 2FA active -> renvoie requires_2fa=True sans JWT
+            exec_res = MagicMock()
+            exec_res.scalar_one_or_none.return_value = player
+            fake_db.execute = AsyncMock(return_value=exec_res)
+            login_res = await login_json(
+                credentials=UserLogin(email="alice2fa@ctf.local", password=pwd_plain),
+                db=fake_db,
+            )
+            assert getattr(login_res, "requires_2fa", False) is True
+            assert hasattr(login_res, "temp_token") and not hasattr(login_res, "access_token")
+
+            # Rejeu du même code TOTP sur /2fa/verify -> rejeté 401
+            fake_db.get = AsyncMock(return_value=player)
+            try:
+                await verify_2fa_login(
+                    body=TwoFactorVerifyRequest(temp_token=login_res.temp_token, code=good_setup_code),
+                    db=fake_db,
+                )
+                assert False, "Replayed TOTP code must be rejected"
+            except HTTPException as exc:
+                assert exc.status_code == 401
+
+            # Vérification réussie avec un code d'une fenêtre fraîche -> JWT délivré
+            next_step_code = pyotp.TOTP(setup_res.secret).at((int(__import__("time").time() // 30) + 1) * 30)
+            with patch("backend.api.routes_auth._get_user_score_and_rank", new=AsyncMock(return_value=(150, 3))), \
+                 patch("backend.api.routes_auth._get_user_solved_challenges", new=AsyncMock(return_value=[])):
+                token_res = await verify_2fa_login(
+                    body=TwoFactorVerifyRequest(temp_token=login_res.temp_token, code=next_step_code),
+                    db=fake_db,
+                )
+            assert token_res.access_token and token_res.requires_2fa is False
+            assert token_res.user["totp_actif"] is True
+
+            # Disable joueur : mauvais mdp -> 401, bon mdp -> totp_actif = False
+            try:
+                await disable_2fa(
+                    body=TwoFactorDisableRequest(password="WrongPass!"),
+                    current_user=player,
+                    db=fake_db,
+                )
+                assert False, "Wrong password must fail disable_2fa"
+            except HTTPException as exc:
+                assert exc.status_code == 401
+
+            dis_res = await disable_2fa(
+                body=TwoFactorDisableRequest(password=pwd_plain),
+                current_user=player,
+                db=fake_db,
+            )
+            assert dis_res.totp_actif is False and player.totp_secret_chiffre is None
+
+            # 9f. Politique admin : 2FA obligatoire (get_current_admin + refus disable)
+            admin_user = Utilisateur(
+                id_utilisateur=1,
+                pseudo="admin_ctf",
+                email="admin@ctf.local",
+                mot_de_passe_hash=get_password_hash(pwd_plain),
+                role="admin",
+                est_banni=False,
+                totp_actif=False,
+                totp_secret_chiffre=None,
+            )
+            old_req = settings.REQUIRE_ADMIN_TOTP
+            settings.REQUIRE_ADMIN_TOTP = True
+            try:
+                try:
+                    await get_current_admin(current_user=admin_user)
+                    assert False, "Admin without 2FA must be blocked when REQUIRE_ADMIN_TOTP=True"
+                except HTTPException as exc:
+                    assert exc.status_code == 403
+
+                admin_user.totp_actif = True
+                admin_user.totp_secret_chiffre = encrypted
+                assert await get_current_admin(current_user=admin_user) is admin_user
+
+                try:
+                    await disable_2fa(
+                        body=TwoFactorDisableRequest(password=pwd_plain),
+                        current_user=admin_user,
+                        db=fake_db,
+                    )
+                    assert False, "Admin must not disable mandatory 2FA"
+                except HTTPException as exc:
+                    assert exc.status_code == 403
+            finally:
+                settings.REQUIRE_ADMIN_TOTP = old_req
+
+    asyncio.run(_run_async_totp_checks())
+    print("  ✅ Parcours complet 2FA TOTP (chiffrement, QR, anti-rejeu, 5 essais, politique admin) validé.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DU BACKEND (ALIGNEMENT POSTGRESQL 16 & CONTRATS)")
@@ -254,6 +462,7 @@ if __name__ == "__main__":
     test_default_secrets_rejected_in_prod()
     test_traefik_provider_config()
     test_register_password_confirmation_and_mtls_timeout()
+    test_totp_2fa_full_flow()
     print("=" * 60)
     print("🏆 TOUS LES TESTS D'INTÉGRATION BACKEND ONT RÉUSSI !")
     print("=" * 60)

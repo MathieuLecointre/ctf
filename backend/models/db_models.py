@@ -85,6 +85,8 @@ class Utilisateur(Base):
     github_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     discord_pseudo: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
     x_url: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    totp_secret_chiffre: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    totp_actif: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
     # Relations
     instances: Mapped[List["Instance"]] = relationship(

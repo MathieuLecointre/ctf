@@ -63,12 +63,21 @@ async def get_current_admin(
     current_user: Utilisateur = Depends(get_current_user)
 ) -> Utilisateur:
     """
-    Verifie que l'utilisateur authentifie dispose des droits administrateur (RBAC).
+    Verifie que l'utilisateur authentifie dispose des droits administrateur (RBAC)
+    et qu'il a active la double authentification TOTP si REQUIRE_ADMIN_TOTP=true.
     Leve une exception HTTP 403 Forbidden dans le cas contraire.
     """
     if current_user.role != ROLE_ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Droits administrateur requis pour cette action"
+        )
+    if settings.REQUIRE_ADMIN_TOTP and not getattr(current_user, "totp_actif", False):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "La double authentification (2FA TOTP) est obligatoire pour les comptes administrateur. "
+                "Veuillez l'activer depuis votre profil avant d'accéder à l'administration."
+            ),
         )
     return current_user
