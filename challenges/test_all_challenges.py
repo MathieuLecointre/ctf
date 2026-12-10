@@ -10,7 +10,9 @@ CHALLENGES = [
     ("web-sqli-blind", "test_challenge.py"),
     ("web-xss-stored", "test_challenge.py"),
     ("web-cmdi-converter", "test_challenge.py"),
-    ("web-lfi-traversal", "test_challenge.py")
+    ("web-lfi-traversal", "test_challenge.py"),
+    ("crypto-xor-messagerie", "test_challenge.py"),
+    ("forensic-logs-ent", "test_challenge.py")
 ]
 
 def run_all():
