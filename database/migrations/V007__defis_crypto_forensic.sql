@@ -1,5 +1,5 @@
 -- =============================================================================
---  CTF UPJV — Migration V006 (10/12/2026)
+--  CTF UPJV — Migration V007 (10/12/2026)
 --  Deux nouveaux défis jouables dans des catégories jusqu'ici vides :
 --    20 · Crypto   · « Messagerie chiffrée de l'ENT — Clé réutilisée »   (2/5, 100 pts)
 --    21 · Forensic · « Fuite de données sur l'ENT — Analyse de journaux » (3/5, 150 pts)
@@ -14,7 +14,7 @@
 --  déjà été appliquée (rejouable sans risque).
 --
 --  À appliquer sur une base DÉJÀ initialisée (même contenu que init/06_defis_crypto_forensic.sql) :
---    docker compose exec -T db psql -U postgres -d ctf -v ON_ERROR_STOP=1 < database/migrations/V006__defis_crypto_forensic.sql
+--    docker compose exec -T db psql -U postgres -d ctf -v ON_ERROR_STOP=1 < database/migrations/V007__defis_crypto_forensic.sql
 -- =============================================================================
 BEGIN;
 

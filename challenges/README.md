@@ -37,7 +37,7 @@ Même fonctionnement que les défis web : un conteneur par joueur sur la VM2, fl
 | 20 | **Messagerie chiffrée de l'ENT — Clé réutilisée** (XOR) | Crypto | 2/5 | 100 | `ctf/crypto-xor-messagerie:1.0` | 8080 | Dynamique HMAC (`FLAG` env, en mémoire) |
 | 21 | **Fuite de données sur l'ENT — Analyse de journaux** | Forensic | 3/5 | 150 | `ctf/forensic-logs-ent:1.0` | 8080 | Dynamique HMAC (`FLAG` env, en mémoire) |
 
-Base : migration `database/migrations/V006__defis_crypto_forensic.sql` (identifiants fixes 20 et 21 = clés de `orchestrator/challenges.yml`).
+Base : migration `database/migrations/V007__defis_crypto_forensic.sql` (identifiants fixes 20 et 21 = clés de `orchestrator/challenges.yml`).
 
 ---
 

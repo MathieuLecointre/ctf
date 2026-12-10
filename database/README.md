@@ -13,7 +13,7 @@ Responsable : **Abdellah HADJ ABDERRAHMANE**. Technologies : PostgreSQL 16 et Re
 | `tests/test_regles_metier.sql` | 25 tests des règles métier (tous passent) |
 | `ops/changer_mot_de_passe.sh` (+ `.sql`) | Exploitation : changer le mot de passe d'un compte (bcrypt), saisi sans être affiché |
 | `migrations/V005__historique_demo_coherent.sql` | Migration : régénère l'historique des comptes de démo sur les 7 défis web uniquement (scores cohérents), défi du jour jusqu'à J+30, badge Expert à 1000 points. Ne touche pas aux vrais comptes |
-| `migrations/V006__defis_crypto_forensic.sql` (+ `init/06_defis_crypto_forensic.sql`) | Migration : ajoute 2 défis jouables en conteneur, flag dynamique : 20 Crypto « Messagerie chiffrée de l'ENT » et 21 Forensic « Fuite de données sur l'ENT », avec 2 indices chacun. Identifiants fixes (= clés de `orchestrator/challenges.yml`), rejouable |
+| `migrations/V007__defis_crypto_forensic.sql` (+ `init/06_defis_crypto_forensic.sql`) | Migration : ajoute 2 défis jouables en conteneur, flag dynamique : 20 Crypto « Messagerie chiffrée de l'ENT » et 21 Forensic « Fuite de données sur l'ENT », avec 2 indices chacun. Identifiants fixes (= clés de `orchestrator/challenges.yml`), rejouable |
 | `migrations/V004__classement_scores.sql` | Migration : plus de score négatif (indice compté seulement sur un défi résolu, score ≥ 0) et rang unique au classement |
 | `migrations/V003__desactiver_defis_fichier.sql` | Migration : désactive les 5 défis Crypto/Forensic (pas de fichier, flags publics) |
 | `migrations/V002__port_interne_8080.sql` | Migration : port interne 8080 pour les défis web (base déjà initialisée) |
@@ -37,7 +37,7 @@ Dans le compose principal à la racine du dépôt, le volume d'initialisation de
 
 ## Exploitation (VM1)
 - **Changer un mot de passe** : `bash database/ops/changer_mot_de_passe.sh admin`. Le script demande le mot de passe deux fois, sans l'afficher (12 caractères minimum). ⚠ Ne jamais passer un mot de passe dans la ligne de commande (`-v mdp=...`) : avec `sudo`, il serait écrit en clair dans `/var/log/auth.log`, ainsi que dans l'historique du shell et la liste des processus.
-- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V00X__....sql` (dans l'ordre : V002, V003, V004, V005, V006…)
+- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V00X__....sql` (dans l'ordre : V002, V003, V004, V005, V006, V007…)
 
 ## Évolutions du schéma (migrations)
 Les scripts `init/` ne sont plus rejoués une fois la base créée. Toute modification ultérieure passe par un fichier
