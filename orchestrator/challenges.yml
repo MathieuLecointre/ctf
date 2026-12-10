@@ -81,3 +81,26 @@ challenges:
     read_only: true
     tmpfs:
       /tmp: "rw,noexec,nosuid,size=16m"
+
+  # --- Défis ajoutés le 10/12/2026 (catégories Crypto et Forensic, conteneurs comme les défis web) ---
+  20:
+    slug: crypto-xor-messagerie
+    image: ctf/crypto-xor-messagerie:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
+
+  21:
+    slug: forensic-logs-ent
+    image: ctf/forensic-logs-ent:1.0
+    port_interne: 8080
+    mem_limit: 128m
+    cpu_limit: "0.5"
+    pids_limit: 128
+    read_only: true
+    tmpfs:
+      /tmp: "rw,noexec,nosuid,size=16m"
