@@ -10,8 +10,10 @@ Responsable : **Abdellah HADJ ABDERRAHMANE**. Technologies : PostgreSQL 16 et Re
 | `init/03_vues.sql` | 16 vues : scoreboards, catalogue, profil, analytics admin, anti-triche |
 | `init/04_roles.sh` | Rôles à moindre privilège : `ctf_app` (backend) et `ctf_readonly` (Grafana) |
 | `init/05_seed.sql` | Données de test : **7 défis web conteneurisés** (images `ctf/web-*:1.0`, flag dynamique), 5 défis Crypto/Forensic à fichier (flag statique), 6 défis Réseau/Système désactivés (V2), ~30 joueurs, 30 jours d'historique, 3 scénarios de triche |
-| `tests/test_regles_metier.sql` | 25 tests des règles métier (tous passent) |
+| `tests/test_regles_metier.sql` | 28 tests des règles métier (tous passent) |
 | `ops/changer_mot_de_passe.sh` (+ `.sql`) | Exploitation : changer le mot de passe d'un compte (bcrypt), saisi sans être affiché |
+| `migrations/V008__scores_multiples_de_5.sql` | Migration : bonus First Blood arrondi au multiple de 5, barèmes (points, coût des indices, bonus du jour) obligatoirement multiples de 5, recalcul des points déjà gagnés → un score est toujours un multiple de 5. Rejouable |
+| `migrations/V006__totp_2fa.sql` | Migration (Ethan) : double authentification TOTP, colonnes `totp_secret_chiffre` (chiffré par l'API) et `totp_actif` |
 | `migrations/V005__historique_demo_coherent.sql` | Migration : régénère l'historique des comptes de démo sur les 7 défis web uniquement (scores cohérents), défi du jour jusqu'à J+30, badge Expert à 1000 points. Ne touche pas aux vrais comptes |
 | `migrations/V007__defis_crypto_forensic.sql` (+ `init/06_defis_crypto_forensic.sql`) | Migration : ajoute 2 défis jouables en conteneur, flag dynamique : 20 Crypto « Messagerie chiffrée de l'ENT » et 21 Forensic « Fuite de données sur l'ENT », avec 2 indices chacun. Identifiants fixes (= clés de `orchestrator/challenges.yml`), rejouable |
 | `migrations/V004__classement_scores.sql` | Migration : plus de score négatif (indice compté seulement sur un défi résolu, score ≥ 0) et rang unique au classement |
@@ -37,7 +39,7 @@ Dans le compose principal à la racine du dépôt, le volume d'initialisation de
 
 ## Exploitation (VM1)
 - **Changer un mot de passe** : `bash database/ops/changer_mot_de_passe.sh admin`. Le script demande le mot de passe deux fois, sans l'afficher (12 caractères minimum). ⚠ Ne jamais passer un mot de passe dans la ligne de commande (`-v mdp=...`) : avec `sudo`, il serait écrit en clair dans `/var/log/auth.log`, ainsi que dans l'historique du shell et la liste des processus.
-- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V00X__....sql` (dans l'ordre : V002, V003, V004, V005, V006, V007…)
+- **Appliquer une migration** : `docker compose exec -T db psql -U postgres -d ctf < database/migrations/V00X__....sql` (dans l'ordre : V002, V003, V004, V005, V006, V007, V008…)
 
 ## Évolutions du schéma (migrations)
 Les scripts `init/` ne sont plus rejoués une fois la base créée. Toute modification ultérieure passe par un fichier
@@ -83,7 +85,7 @@ Contraintes en base : statique ⇔ `flag_hash` renseigné ; dynamique ⇒ `web` 
   Il est calculé **sur VM1** (le secret ne quitte jamais VM1), transmis à l'orchestrateur, puis injecté dans le conteneur (variable `FLAG`). À la soumission, il est recalculé. Rien n'est stocké, et VM2 ne contient aucun secret.
 
 **Enregistrer une soumission** : `INSERT INTO soumission (id_utilisateur, id_challenge, flag_soumis, est_valide, adresse_ip)`.
-Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le flag s'il est correct et attribue les badges.
+Le trigger calcule `points_attribues` (barème + bonus First Blood +15 / +10 / +5 % **arrondi au multiple de 5**, + bonus du défi du jour), efface le flag s'il est correct et attribue les badges.
 
 | Erreur PostgreSQL | Cause | Réponse API conseillée |
 |---|---|---|
@@ -128,6 +130,7 @@ Le trigger calcule `points_attribues` (First Blood, défi du jour), efface le fl
 | `cache:scoreboard` | cache du classement | 5 s |
 
 ## Historique des versions
+- **v1.9 (10/12)** : migration `V008` : scores toujours « ronds ». Le bonus First Blood donnait des demi-points (150 × 1,15 = 172,5 → 173, d'où des scores comme 1093) ; il est désormais arrondi au multiple de 5 le plus proche (150 pts → +25 / +15 / +10). Contraintes `ck_challenge_points_multiple_5`, `ck_indice_cout_multiple_5`, `ck_defi_bonus_multiple_5`. Les points déjà gagnés sont recalculés (journal immuable déverrouillé le temps du seul UPDATE, dans la transaction), badges complétés. Intègre aussi V006 (2FA TOTP, Ethan) et V007 (défis Crypto/Forensic, Hamza) : 9 défis actifs. 28 tests.
 - **v1.8 (8/12)** : migration `V005` : l'historique des comptes de démo (`@ctf-upjv.test`) est régénéré **uniquement sur les 7 défis web actifs**, sans indice ni ajustement. Score = somme des points gagnés sur les défis (barème, First Blood, défi du jour), nombre de défis résolus ≤ 7. Défi du jour de J-7 à J+30. Badge Expert à 1000 points. Les vrais comptes ne sont pas touchés. Bloc d'historique identique dans le seed et dans V005. 25 tests.
 - **v1.7 (7/12)** : migration `V004` : plus aucun score négatif (indice compté seulement sur un défi résolu, score ≥ 0) et rang unique au classement (`ROW_NUMBER` au lieu de `RANK`). Bugs signalés par Hamza et Mathieu. 24 tests.
 - **v1.6 (7/12)** : migration `V003` (les 5 défis à fichier sont désactivés, seuls les 7 défis web restent actifs en V1), seed aligné ; script `ops/changer_mot_de_passe.sh` (saisie masquée, plus rien dans les logs `sudo`, à la demande de Hamza) ; 22 tests.

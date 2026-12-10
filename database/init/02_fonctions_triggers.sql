@@ -58,7 +58,8 @@ $$;
 -- TRIGGER AVANT INSERTION D'UNE SOUMISSION
 --   1. refuse si le joueur est banni ou si le défi est désactivé
 --   2. si le flag est valide : calcule points_attribues
---        - bonus First Blood : 1er +15 %, 2e +10 %, 3e +5 % (CDC §3.2)
+--        - bonus First Blood : 1er +15 %, 2e +10 %, 3e +5 % (CDC §3.2),
+--          arrondi au multiple de 5 le plus proche (150 pts → +25 / +15 / +10)
 --        - bonus "défi du jour" si validé le jour où le défi est mis en avant
 --      un verrou par défi évite que deux validations simultanées aient le même rang
 -- -----------------------------------------------------------------------------
@@ -100,7 +101,10 @@ BEGIN
         WHERE id_challenge = NEW.id_challenge
           AND date_jour = (NEW.date_soumission AT TIME ZONE 'Europe/Paris')::date;
 
-        NEW.points_attribues := ROUND(v_points * (100 + v_bonus_pct) / 100.0)::INT + v_bonus_jour;
+        -- bonus First Blood arrondi au multiple de 5 le plus proche (V008)
+        NEW.points_attribues := v_points
+                              + ROUND(v_points * v_bonus_pct / 500.0)::INT * 5
+                              + v_bonus_jour;
         NEW.flag_soumis := NULL;            -- un flag correct n'est jamais conservé
     ELSE
         NEW.points_attribues := 0;

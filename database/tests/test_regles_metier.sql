@@ -1,5 +1,5 @@
 -- =============================================================================
---  CTF UPJV — Tests des règles métier (v1.8)
+--  CTF UPJV — Tests des règles métier (v1.9)
 --  Chaque test essaie volontairement de tricher : les lignes ERROR sont ATTENDUES.
 --  Lancer sur une base fraîchement initialisée (après le seed).
 -- =============================================================================
@@ -94,7 +94,7 @@ UPDATE challenge SET type_flag='dynamique', flag_hash=NULL WHERE titre='Forensic
 \echo '--- T21 Grafana ne lit plus aucune table, meme categorie (attendu : permission denied)'
 SET ROLE ctf_readonly; SELECT count(*) FROM categorie; RESET ROLE;
 
-\echo '--- T22 seuls les 7 defis web sont actifs en V1 (attendu : 7 | 7)'
+\echo '--- T22 seuls les defis en conteneur sont actifs : 7 web + Crypto + Forensic (attendu : 9 | 9)'
 SELECT count(*) FILTER (WHERE est_actif) AS actifs, count(*) FILTER (WHERE est_actif AND type_acces='web') AS web FROM challenge;
 
 \echo '--- T23 aucun score negatif, meme avec un indice debloque sur un defi non resolu (attendu : 0)'
@@ -108,3 +108,16 @@ SELECT count(*) AS points_hors_defis_jouables FROM soumission s JOIN challenge c
 WHERE s.est_valide AND (c.type_acces <> 'web' OR NOT c.est_actif)
   AND s.id_utilisateur IN (SELECT id_utilisateur FROM utilisateur WHERE email LIKE '%@ctf-upjv.test');
 
+\echo '--- T26 First Blood arrondi a 5 sur un defi de 150 pts : 1er, 2e, 3e (attendu : 175 | 165 | 160)'
+INSERT INTO soumission(id_utilisateur,id_challenge,est_valide)
+SELECT id_utilisateur, 21, true FROM utilisateur WHERE pseudo='newbie_ctf' RETURNING points_attribues;
+INSERT INTO soumission(id_utilisateur,id_challenge,est_valide)
+SELECT id_utilisateur, 21, true FROM utilisateur WHERE pseudo='Script_Kiddie' RETURNING points_attribues;
+INSERT INTO soumission(id_utilisateur,id_challenge,est_valide)
+SELECT id_utilisateur, 21, true FROM utilisateur WHERE pseudo='CipherPunk' RETURNING points_attribues;
+
+\echo '--- T27 defi avec un bareme non multiple de 5 (attendu : erreur ck_challenge_points_multiple_5)'
+UPDATE challenge SET points = 123 WHERE id_challenge = 21;
+
+\echo '--- T28 tous les scores du classement sont des multiples de 5 (attendu : 0)'
+SELECT count(*) AS scores_non_ronds FROM v_scoreboard WHERE score % 5 <> 0;
