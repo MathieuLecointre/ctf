@@ -63,7 +63,7 @@ class Settings(BaseSettings):
     DOCKER_HOST: str = "unix://var/run/docker.sock"
     DOCKER_NETWORK_PREFIX: str = "ctf_player"
     TRAEFIK_NETWORK: str = "net_core"
-    TRAEFIK_DOMAIN: str = "ctf.10-1-136-58.nip.io"
+    TRAEFIK_DOMAIN: str = "kraken.10-1-136-58.nip.io"
     INSTANCE_BASE_DOMAIN: str = "chal.10-1-136-58.nip.io"
     TRAEFIK_ENTRYPOINT: str = "websecure"
     TRAEFIK_TLS_ENABLED: bool = True
@@ -84,6 +84,7 @@ class Settings(BaseSettings):
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "https://kraken.10-1-136-58.nip.io",
         "https://ctf.10-1-136-58.nip.io",
         "http://ctf.local",
     ]
