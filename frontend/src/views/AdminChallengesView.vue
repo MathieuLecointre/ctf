@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { ref, computed, onMounted } from 'vue'
 import { sharedChallenges, OFFICIAL_CATEGORIES, POINTS_BY_DIFFICULTY } from '../data/mockChallenges'
 import challengeService from '../services/challengeService'
@@ -281,7 +281,7 @@ const toggleChallengeStatus = async (chal) => {
         <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
         </svg>
-        <span>+ Nouveau Défi</span>
+        <span>Nouveau Défi</span>
       </button>
     </div>
 

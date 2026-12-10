@@ -10,6 +10,10 @@ const userStore = useUserStore()
 const realChallenges = ref([])
 const realScoreboard = ref([])
 
+const activeChallenges = computed(() =>
+  realChallenges.value.filter((c) => c.isActive !== false && c.type_acces !== 'vpn'),
+)
+
 onMounted(async () => {
   if (!IS_DEMO_MODE) {
     try {
@@ -36,7 +40,7 @@ const quickStats = computed(() => {
   }
   return [
     { value: String(realScoreboard.value.length || 0), label: 'JOUEURS' },
-    { value: String(realChallenges.value.length || 0), label: 'CHALLENGES' },
+    { value: String(activeChallenges.value.length || 0), label: 'CHALLENGES' },
     { value: userStore.isAuthenticated ? String(userStore.score) : '—', label: 'VOTRE SCORE' },
   ]
 })
@@ -55,7 +59,7 @@ const dailyObjective = computed(() => {
       clicks: '2 418',
     }
   }
-  const first = realChallenges.value[0]
+  const first = activeChallenges.value[0]
   if (!first) return null
   return {
     title: first.title,
@@ -81,7 +85,7 @@ const categories = computed(() => {
       { name: 'PROGRAMMATION', challengesCount: 25, icon: 'code', comingSoon: false },
     ]
   }
-  const countBy = (cat) => realChallenges.value.filter((c) => c.category === cat).length
+  const countBy = (cat) => activeChallenges.value.filter((c) => c.category === cat).length
   return [
     { name: 'WEB', challengesCount: countBy('Web'), icon: 'globe', comingSoon: false },
     { name: 'CRYPTO', challengesCount: countBy('Crypto'), icon: 'key', comingSoon: false },
@@ -95,7 +99,7 @@ const categories = computed(() => {
     { name: 'SYSTÈME', challengesCount: 2, icon: 'chip', comingSoon: true },
     {
       name: 'TOUS LES DÉFIS',
-      challengesCount: realChallenges.value.length,
+      challengesCount: activeChallenges.value.length,
       icon: 'code',
       comingSoon: false,
     },
@@ -208,16 +212,16 @@ const leaderboard = computed(() => {
 
         <!-- Hero Subtitle -->
         <p class="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-          <template v-if="!IS_DEMO_MODE && realChallenges.length > 0">
-            {{ realChallenges.length }} challenges techniques et réalistes en conditions isolées —
+          <template v-if="!IS_DEMO_MODE && activeChallenges.length > 0">
+            {{ activeChallenges.length }} challenges techniques et réalistes en conditions isolées —
             web, cryptographie, forensic et scénarios complets.<br />
           </template>
           <template v-else>
             Des challenges techniques et réalistes en conditions isolées — web, cryptographie,
             forensic et scénarios complets.<br />
           </template>
-          Instances Docker isolées, suivi de progression, classements en temps réel. 100% gratuit, 0%
-          de blabla.
+          Instances Docker isolées, suivi de progression, classements en temps réel. 100% gratuit,
+          0% de blabla.
         </p>
 
         <!-- Action Buttons -->
@@ -239,7 +243,9 @@ const leaderboard = computed(() => {
         </div>
 
         <!-- Quick Stats -->
-        <div class="grid grid-cols-3 gap-6 max-w-lg pt-4 border-t border-[#333f59]/40 font-rajdhani">
+        <div
+          class="grid grid-cols-3 gap-6 max-w-lg pt-4 border-t border-[#333f59]/40 font-rajdhani"
+        >
           <div v-for="stat in quickStats" :key="stat.label" class="space-y-0.5">
             <div class="text-2xl sm:text-3xl font-black text-white tracking-tight">
               {{ stat.value }}
