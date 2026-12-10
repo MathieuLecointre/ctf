@@ -1,5 +1,5 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 
@@ -12,13 +12,35 @@ const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const usernameInput = ref('')
+const totpCode = ref('')
 const showPassword = ref(false)
 const errorMessage = ref('')
+
+const isTwoFactorStep = computed(() => Boolean(userStore.pending2FAToken))
 
 const switchTab = (tab) => {
   activeTab.value = tab
   errorMessage.value = ''
   confirmPassword.value = ''
+  totpCode.value = ''
+  userStore.clearPending2FA()
+}
+
+const cancelTwoFactor = () => {
+  userStore.clearPending2FA()
+  totpCode.value = ''
+  errorMessage.value = ''
+}
+
+function redirectAfterSuccess() {
+  if (userStore.totpSetupRequired) {
+    router.push('/profile')
+    return
+  }
+  const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const safeRedirect =
+    rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/challenges'
+  router.push(safeRedirect)
 }
 
 function extractApiErrorMessage(err) {
@@ -32,8 +54,13 @@ function extractApiErrorMessage(err) {
   if (err?.response?.data?.message) {
     return err.response.data.message
   }
+  if (err?.response?.status === 429) {
+    return 'Trop de tentatives échouées (5 max). Veuillez recommencer la connexion.'
+  }
   if (err?.response?.status === 401) {
-    return 'Email ou mot de passe incorrect.'
+    return isTwoFactorStep.value
+      ? 'Code TOTP invalide ou session temporaire expirée.'
+      : 'Email ou mot de passe incorrect.'
   }
   if (err?.response?.status === 422) {
     return 'Données du formulaire invalides. Vérifiez les champs saisis.'
@@ -72,24 +99,52 @@ const handleAuth = async () => {
         username: usernameInput.value.trim(),
       })
       if (!userStore.isAuthenticated) {
-        await userStore.login({
+        const loginRes = await userStore.login({
           email: email.value.trim(),
           password: password.value,
         })
+        if (loginRes?.requires_2fa) {
+          totpCode.value = ''
+          return
+        }
       }
     } else {
-      await userStore.login({
+      const loginRes = await userStore.login({
         email: email.value.trim(),
         password: password.value,
       })
+      if (loginRes?.requires_2fa) {
+        totpCode.value = ''
+        return
+      }
     }
 
-    const rawRedirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    const safeRedirect =
-      rawRedirect.startsWith('/') && !rawRedirect.startsWith('//') ? rawRedirect : '/challenges'
-    router.push(safeRedirect)
+    redirectAfterSuccess()
   } catch (err) {
     errorMessage.value = extractApiErrorMessage(err)
+  }
+}
+
+const handleVerify2FA = async () => {
+  errorMessage.value = ''
+  const cleanCode = totpCode.value.replace(/\s+/g, '')
+
+  if (!/^\d{6}$/.test(cleanCode)) {
+    errorMessage.value = 'Veuillez saisir un code TOTP valide à 6 chiffres.'
+    return
+  }
+
+  try {
+    await userStore.verifyTwoFactor(cleanCode)
+    totpCode.value = ''
+    redirectAfterSuccess()
+  } catch (err) {
+    errorMessage.value = extractApiErrorMessage(err)
+    // Après 5 échecs (HTTP 429) ou token expiré, il faut recommencer la connexion
+    if (err?.response?.status === 429) {
+      userStore.clearPending2FA()
+      totpCode.value = ''
+    }
   }
 }
 </script>
@@ -126,7 +181,7 @@ const handleAuth = async () => {
             class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[10px] font-mono text-[#7ec8ff] uppercase tracking-widest"
           >
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            PORTAIL AUTHENTIFICATION SECURE
+            {{ isTwoFactorStep ? 'VÉRIFICATION TOTP 2FA' : 'PORTAIL AUTHENTIFICATION SECURE' }}
           </div>
           <div class="flex justify-center pt-1">
             <img
@@ -135,11 +190,18 @@ const handleAuth = async () => {
               class="h-16 sm:h-20 w-auto object-contain"
             />
           </div>
-          <p class="text-xs text-slate-400 font-mono">Accès réservé aux auditeurs et étudiants</p>
+          <p class="text-xs text-slate-400 font-mono">
+            {{
+              isTwoFactorStep
+                ? 'Saisissez le code à 6 chiffres généré par votre application'
+                : 'Accès réservé aux auditeurs et étudiants'
+            }}
+          </p>
         </div>
 
-        <!-- Mode Toggle Tabs (Login / Register) -->
+        <!-- Mode Toggle Tabs (Login / Register - hidden during 2FA step) -->
         <div
+          v-if="!isTwoFactorStep"
           class="grid grid-cols-2 p-1 bg-[#0a1a2f] border border-[#333f59] rounded-lg font-rajdhani text-xs font-bold uppercase tracking-wider"
         >
           <button
@@ -184,8 +246,84 @@ const handleAuth = async () => {
           <span>{{ errorMessage }}</span>
         </div>
 
-        <!-- Authentication Form -->
-        <form class="space-y-4" @submit.prevent="handleAuth">
+        <!-- ========================================== -->
+        <!-- STEP 2: TOTP 6-DIGIT CODE VERIFICATION     -->
+        <!-- ========================================== -->
+        <form v-if="isTwoFactorStep" class="space-y-5" @submit.prevent="handleVerify2FA">
+          <div
+            class="bg-[#0a1a2f]/80 border border-[#333f59] rounded-lg p-3.5 text-center space-y-1"
+          >
+            <div class="text-[11px] font-mono text-slate-400">
+              Compte :
+              <span class="text-[#7ec8ff] font-bold">{{ userStore.pending2FAEmail || email }}</span>
+            </div>
+            <div class="text-[10px] font-mono text-slate-500">
+              Google Authenticator / 2FAS • Validité 30s
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <label
+              for="totp-login-code"
+              class="block text-xs font-mono uppercase text-slate-300 tracking-wider text-center"
+            >
+              Code de vérification (6 chiffres)
+            </label>
+            <input
+              id="totp-login-code"
+              v-model="totpCode"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              autofocus
+              placeholder="000000"
+              class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white placeholder-slate-600 rounded-lg px-4 py-3 text-center text-2xl font-mono font-bold tracking-[0.45em] focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            />
+          </div>
+
+          <button
+            type="submit"
+            :disabled="userStore.isLoading"
+            class="w-full bg-gradient-to-r from-[#004e7a] to-[#7ec8ff] hover:from-[#004e7a]/90 hover:to-[#7ec8ff]/90 text-white font-rajdhani font-bold py-3 rounded-lg text-sm uppercase tracking-wider shadow-lg shadow-[#004e7a]/40 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+          >
+            <svg
+              v-if="userStore.isLoading"
+              class="animate-spin h-5 w-5 text-white"
+              xmlns="http://www.w3.org/2000/svg"
+              fill="none"
+              viewBox="0 0 24 24"
+            >
+              <circle
+                class="opacity-25"
+                cx="12"
+                cy="12"
+                r="10"
+                stroke="currentColor"
+                stroke-width="4"
+              ></circle>
+              <path
+                class="opacity-75"
+                fill="currentColor"
+                d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+              ></path>
+            </svg>
+            <span>{{ userStore.isLoading ? 'Vérification...' : 'Valider le code 2FA' }}</span>
+          </button>
+
+          <button
+            type="button"
+            class="w-full text-xs font-mono text-slate-400 hover:text-white transition-colors py-1 cursor-pointer"
+            @click="cancelTwoFactor"
+          >
+            ← Retour à la connexion
+          </button>
+        </form>
+
+        <!-- ========================================== -->
+        <!-- STEP 1: EMAIL & PASSWORD FORM              -->
+        <!-- ========================================== -->
+        <form v-else class="space-y-4" @submit.prevent="handleAuth">
           <!-- Username (only for register) -->
           <div v-if="activeTab === 'register'" class="space-y-1.5">
             <label class="block text-xs font-mono uppercase text-slate-300 tracking-wider">

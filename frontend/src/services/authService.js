@@ -2,18 +2,14 @@ import api from './api'
 
 /**
  * Authentication Service
- * Manages identity, JWT tokens, and user session requests to the FastAPI backend
+ * Manages identity, JWT tokens, TOTP 2FA, and user session requests to the FastAPI backend
  */
 export const authService = {
   /**
-   * Log in user
-   * @param {string} email
-   * @param {string} password
-   * @returns {Promise<Object>} API response data with access_token & user details
+   * Log in user (Step 1)
+   * Returns either full Token payload or { requires_2fa: true, temp_token, expires_in }
    */
   async login(email, password) {
-    // FastAPI can accept either application/x-www-form-urlencoded or JSON
-    // We send JSON payload conforming to standard auth contracts
     const response = await api.post('/auth/login', {
       email,
       password,
@@ -22,9 +18,48 @@ export const authService = {
   },
 
   /**
+   * Verify TOTP 6-digit code during login (Step 2 - no JWT required)
+   */
+  async verify2FA(tempToken, code) {
+    const response = await api.post('/auth/2fa/verify', {
+      temp_token: tempToken,
+      code,
+    })
+    return response.data
+  },
+
+  /**
+   * Generate TOTP secret & base64 QR code (JWT required)
+   */
+  async setup2FA() {
+    const response = await api.post('/auth/2fa/setup')
+    return response.data
+  },
+
+  /**
+   * Confirm first 6-digit TOTP code to enable 2FA (JWT required)
+   */
+  async enable2FA(code) {
+    const response = await api.post('/auth/2fa/enable', {
+      code,
+    })
+    return response.data
+  },
+
+  /**
+   * Disable 2FA for non-admin users (JWT required)
+   */
+  async disable2FA(password, code = '') {
+    const payload = { password }
+    if (code && code.trim()) {
+      payload.code = code.trim()
+    }
+    const response = await api.post('/auth/2fa/disable', payload)
+    return response.data
+  },
+
+  /**
    * Register new user
-   * @param {Object} userData
-   * @returns {Promise<Object>} API response data
    */
   async register(userData) {
     const response = await api.post('/auth/register', userData)
@@ -33,7 +68,6 @@ export const authService = {
 
   /**
    * Fetch current authenticated user profile
-   * @returns {Promise<Object>} User profile data
    */
   async getProfile() {
     const response = await api.get('/auth/me')
