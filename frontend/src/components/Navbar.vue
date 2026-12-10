@@ -1,8 +1,10 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 import { useNotificationStore } from '../stores/notificationStore'
+import challengeService from '../services/challengeService'
+import { sharedChallenges } from '../data/mockChallenges'
 import { IS_DEMO_MODE } from '../config/env'
 
 const route = useRoute()
@@ -11,18 +13,232 @@ const userStore = useUserStore()
 const notifStore = useNotificationStore()
 
 const showNotifDropdown = ref(false)
+const showMobileMenu = ref(false)
+const notifContainerRef = ref(null)
 
+// ==========================================
+// GLOBAL SEARCH BAR (Challenges + Players)
+// ==========================================
+const searchQuery = ref('')
+const showSearchDropdown = ref(false)
+const searchContainerRef = ref(null)
+const isLoadingSearchData = ref(false)
+const searchDataLoaded = ref(false)
+const searchableChallenges = ref([])
+const searchablePlayers = ref([])
+
+async function ensureSearchDataLoaded(force = false) {
+  if (searchDataLoaded.value && !force) return
+  if (isLoadingSearchData.value) return
+
+  if (IS_DEMO_MODE) {
+    searchableChallenges.value = sharedChallenges.value.filter(
+      (c) => c.isActive !== false && c.type_acces !== 'vpn',
+    )
+    searchablePlayers.value = [
+      { rank: 1, username: '0xDEADBEEF', score: 9850 },
+      { rank: 2, username: 'Ghost_Protocol', score: 9120 },
+      { rank: 3, username: 'CyberNinja', score: 8650 },
+      { rank: 4, username: 'System_Failure', score: 7800 },
+      { rank: 5, username: 'Null_Pointer', score: 7550 },
+    ]
+    searchDataLoaded.value = true
+    return
+  }
+
+  isLoadingSearchData.value = true
+  try {
+    const [chalsResult, boardResult] = await Promise.allSettled([
+      challengeService.getChallenges(),
+      challengeService.getScoreboard(),
+    ])
+
+    if (chalsResult.status === 'fulfilled' && Array.isArray(chalsResult.value)) {
+      searchableChallenges.value = chalsResult.value.filter(
+        (c) => c.isActive !== false && c.type_acces !== 'vpn',
+      )
+    }
+
+    if (boardResult.status === 'fulfilled' && Array.isArray(boardResult.value)) {
+      searchablePlayers.value = boardResult.value.map((p, idx) => ({
+        rank: p.rank ?? idx + 1,
+        username: p.username || p.pseudo || 'Joueur',
+        score: p.score ?? 0,
+      }))
+    }
+    searchDataLoaded.value = true
+  } finally {
+    isLoadingSearchData.value = false
+  }
+}
+
+const normalizedQuery = computed(() => searchQuery.value.trim().toLowerCase())
+
+const matchedChallenges = computed(() => {
+  const q = normalizedQuery.value
+  if (!q) return []
+  return searchableChallenges.value
+    .filter((c) => {
+      const title = (c.title || c.titre || '').toLowerCase()
+      const cat = (c.category || c.categorie || '').toLowerCase()
+      const desc = (c.description || '').toLowerCase()
+      return title.includes(q) || cat.includes(q) || desc.includes(q)
+    })
+    .slice(0, 5)
+})
+
+const matchedPlayers = computed(() => {
+  const q = normalizedQuery.value
+  if (!q) return []
+  return searchablePlayers.value
+    .filter((p) => (p.username || '').toLowerCase().includes(q))
+    .slice(0, 5)
+})
+
+const hasSearchResults = computed(
+  () => matchedChallenges.value.length > 0 || matchedPlayers.value.length > 0,
+)
+
+const handleSearchFocus = () => {
+  showSearchDropdown.value = true
+  showNotifDropdown.value = false
+  ensureSearchDataLoaded()
+}
+
+const handleSearchInput = () => {
+  showSearchDropdown.value = true
+  ensureSearchDataLoaded()
+}
+
+const clearSearch = () => {
+  searchQuery.value = ''
+  showSearchDropdown.value = false
+}
+
+const goToChallengeResult = (chal) => {
+  showSearchDropdown.value = false
+  showMobileMenu.value = false
+  searchQuery.value = ''
+  router.push({
+    path: '/challenges',
+    query: { challenge: String(chal.id) },
+  })
+}
+
+const goToPlayerResult = (player) => {
+  showSearchDropdown.value = false
+  showMobileMenu.value = false
+  searchQuery.value = ''
+  router.push({
+    path: '/scoreboard',
+    query: { q: player.username },
+  })
+}
+
+const handleSearchSubmit = async () => {
+  const raw = searchQuery.value.trim()
+  if (!raw) return
+  await ensureSearchDataLoaded()
+
+  showSearchDropdown.value = false
+  showMobileMenu.value = false
+
+  if (matchedChallenges.value.length > 0) {
+    goToChallengeResult(matchedChallenges.value[0])
+    return
+  }
+  if (matchedPlayers.value.length > 0) {
+    goToPlayerResult(matchedPlayers.value[0])
+    return
+  }
+
+  // Fallback: si sur /scoreboard on filtre le classement, sinon on cherche dans les défis
+  if (route.path.startsWith('/scoreboard')) {
+    router.push({ path: '/scoreboard', query: { q: raw } })
+  } else {
+    router.push({ path: '/challenges', query: { q: raw } })
+  }
+  searchQuery.value = ''
+}
+
+// ==========================================
+// DROPDOWNS & MOBILE MENU
+// ==========================================
 const toggleNotifDropdown = () => {
   showNotifDropdown.value = !showNotifDropdown.value
   if (showNotifDropdown.value) {
+    showSearchDropdown.value = false
+    showMobileMenu.value = false
     notifStore.markAllRead()
   }
 }
 
+const toggleMobileMenu = () => {
+  showMobileMenu.value = !showMobileMenu.value
+  if (showMobileMenu.value) {
+    showNotifDropdown.value = false
+    showSearchDropdown.value = false
+  }
+}
+
 const handleLogout = () => {
+  showNotifDropdown.value = false
+  showMobileMenu.value = false
+  showSearchDropdown.value = false
   userStore.logout()
   router.push('/login')
 }
+
+const handleDocumentClick = (event) => {
+  if (
+    showNotifDropdown.value &&
+    notifContainerRef.value &&
+    !notifContainerRef.value.contains(event.target)
+  ) {
+    showNotifDropdown.value = false
+  }
+  if (
+    showSearchDropdown.value &&
+    searchContainerRef.value &&
+    !searchContainerRef.value.contains(event.target)
+  ) {
+    showSearchDropdown.value = false
+  }
+}
+
+const handleKeydown = (event) => {
+  if (event.key === 'Escape') {
+    showSearchDropdown.value = false
+    showNotifDropdown.value = false
+    showMobileMenu.value = false
+  }
+}
+
+watch(
+  () => route.fullPath,
+  () => {
+    showNotifDropdown.value = false
+    showSearchDropdown.value = false
+    showMobileMenu.value = false
+  },
+)
+
+watch(
+  () => userStore.isAuthenticated,
+  () => {
+    searchDataLoaded.value = false
+  },
+)
+
+onMounted(() => {
+  document.addEventListener('click', handleDocumentClick)
+  document.addEventListener('keydown', handleKeydown)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('click', handleDocumentClick)
+  document.removeEventListener('keydown', handleKeydown)
+})
 </script>
 
 <template>
@@ -31,12 +247,44 @@ const handleLogout = () => {
   >
     <!-- Top Bar with Logo & Navigation -->
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div class="flex items-center justify-between h-16 gap-4">
-        <!-- Brand / Logo -->
-        <div class="flex items-center gap-6">
+      <div class="flex items-center justify-between h-16 gap-3 sm:gap-4">
+        <!-- Brand / Logo + Mobile Toggle -->
+        <div class="flex items-center gap-3 sm:gap-6">
+          <!-- Mobile Hamburger Button (< md) -->
+          <button
+            type="button"
+            class="md:hidden p-1.5 rounded-lg border border-[#333f59] bg-[#162545]/60 hover:bg-[#162545] text-slate-200 hover:text-white transition-colors cursor-pointer"
+            :aria-expanded="showMobileMenu"
+            aria-label="Ouvrir le menu de navigation"
+            @click="toggleMobileMenu"
+          >
+            <svg
+              v-if="!showMobileMenu"
+              class="w-5 h-5"
+              fill="none"
+              stroke="currentColor"
+              viewBox="0 0 24 24"
+            >
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M4 6h16M4 12h16M4 18h16"
+              />
+            </svg>
+            <svg v-else class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M6 18L18 6M6 6l12 12"
+              />
+            </svg>
+          </button>
+
           <RouterLink
             to="/"
-            class="flex items-center gap-2.5 group select-none"
+            class="flex items-center gap-2.5 group select-none shrink-0"
             title="Retour à l'accueil"
           >
             <img
@@ -49,7 +297,7 @@ const handleLogout = () => {
             </span>
           </RouterLink>
 
-          <!-- Nav Links -->
+          <!-- Desktop Nav Links -->
           <nav
             class="hidden md:flex items-center space-x-1 font-rajdhani text-sm font-semibold tracking-wider uppercase"
           >
@@ -109,9 +357,12 @@ const handleLogout = () => {
           </nav>
         </div>
 
-        <!-- Center: Search bar -->
-        <div class="flex-1 max-w-md hidden sm:flex items-center justify-center">
-          <div class="relative w-full">
+        <!-- Center: Functional Search bar -->
+        <div
+          ref="searchContainerRef"
+          class="flex-1 max-w-md hidden sm:flex items-center justify-center relative"
+        >
+          <form class="relative w-full" @submit.prevent="handleSearchSubmit">
             <span
               class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400"
             >
@@ -125,21 +376,116 @@ const handleLogout = () => {
               </svg>
             </span>
             <input
+              v-model="searchQuery"
               type="text"
+              autocomplete="off"
               placeholder="Rechercher un défi, un joueur..."
-              class="w-full py-1.5 pl-9 pr-4 rounded-md bg-white text-slate-900 placeholder-slate-400 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#7ec8ff] transition-all"
+              aria-label="Rechercher un défi ou un joueur"
+              class="w-full py-1.5 pl-9 pr-8 rounded-md bg-white text-slate-900 placeholder-slate-400 text-xs sm:text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#7ec8ff] transition-all"
+              @focus="handleSearchFocus"
+              @input="handleSearchInput"
             />
+            <button
+              v-if="searchQuery"
+              type="button"
+              class="absolute inset-y-0 right-0 flex items-center pr-2.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              title="Effacer la recherche"
+              @click="clearSearch"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M6 18L18 6M6 6l12 12"
+                />
+              </svg>
+            </button>
+          </form>
+
+          <!-- Search Results Dropdown -->
+          <div
+            v-if="showSearchDropdown && normalizedQuery.length > 0"
+            class="absolute left-0 right-0 top-full mt-2 bg-[#162545] border border-[#333f59] rounded-xl shadow-2xl z-50 overflow-hidden font-inter"
+          >
+            <div v-if="isLoadingSearchData" class="p-4 text-center text-xs font-mono text-slate-400">
+              Recherche en cours…
+            </div>
+
+            <template v-else-if="hasSearchResults">
+              <!-- Matched Challenges -->
+              <div v-if="matchedChallenges.length > 0" class="border-b border-[#333f59]/60">
+                <div
+                  class="px-3 py-1.5 bg-[#0a1a2f]/80 text-[10px] font-mono font-bold text-[#7ec8ff] uppercase tracking-wider"
+                >
+                  Défis ({{ matchedChallenges.length }})
+                </div>
+                <button
+                  v-for="chal in matchedChallenges"
+                  :key="'chal-' + chal.id"
+                  type="button"
+                  class="w-full text-left px-3 py-2.5 hover:bg-[#0a1a2f]/60 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  @click="goToChallengeResult(chal)"
+                >
+                  <div class="min-w-0">
+                    <div class="text-xs font-semibold text-white truncate">
+                      {{ chal.title || chal.titre }}
+                    </div>
+                    <div class="text-[10px] font-mono text-slate-400 uppercase">
+                      {{ chal.category || chal.categorie || 'Web' }}
+                    </div>
+                  </div>
+                  <span
+                    class="text-[11px] font-rajdhani font-bold text-[#ffcc00] shrink-0"
+                  >
+                    {{ chal.points }} pts
+                  </span>
+                </button>
+              </div>
+
+              <!-- Matched Players -->
+              <div v-if="matchedPlayers.length > 0">
+                <div
+                  class="px-3 py-1.5 bg-[#0a1a2f]/80 text-[10px] font-mono font-bold text-emerald-400 uppercase tracking-wider"
+                >
+                  Joueurs ({{ matchedPlayers.length }})
+                </div>
+                <button
+                  v-for="player in matchedPlayers"
+                  :key="'player-' + player.username"
+                  type="button"
+                  class="w-full text-left px-3 py-2.5 hover:bg-[#0a1a2f]/60 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                  @click="goToPlayerResult(player)"
+                >
+                  <div class="flex items-center gap-2 min-w-0">
+                    <span class="text-[11px] font-mono font-bold text-slate-400">
+                      #{{ player.rank }}
+                    </span>
+                    <span class="text-xs font-mono font-semibold text-white truncate">
+                      {{ player.username }}
+                    </span>
+                  </div>
+                  <span class="text-[11px] font-rajdhani font-bold text-[#7ec8ff] shrink-0">
+                    {{ player.score }} pts
+                  </span>
+                </button>
+              </div>
+            </template>
+
+            <div v-else class="p-4 text-center text-xs font-mono text-slate-400">
+              Aucun défi ou joueur trouvé pour « {{ searchQuery.trim() }} ».
+            </div>
           </div>
         </div>
 
         <!-- Right Side: State-dependent Authentication vs Profile -->
-        <div class="flex items-center space-x-3">
+        <div class="flex items-center space-x-2 sm:space-x-3 shrink-0">
           <!-- ---------------------------------------- -->
           <!-- AUTHENTICATED STATE                      -->
           <!-- ---------------------------------------- -->
           <template v-if="userStore.isAuthenticated">
             <!-- Notification Bell with dynamic badge & dropdown -->
-            <div class="relative">
+            <div ref="notifContainerRef" class="relative">
               <button
                 type="button"
                 class="relative p-1.5 text-slate-200 hover:text-white hover:bg-[#162545] rounded-lg transition-colors cursor-pointer"
@@ -170,7 +516,10 @@ const handleLogout = () => {
                   </span>
                   <span class="text-[10px] font-mono text-[#7ec8ff]">WEBSOCKET LIVE</span>
                 </div>
-                <div class="max-h-64 overflow-y-auto divide-y divide-[#333f59]/40">
+                <div
+                  v-if="notifStore.notifications.length > 0"
+                  class="max-h-64 overflow-y-auto divide-y divide-[#333f59]/40"
+                >
                   <div
                     v-for="item in notifStore.notifications.slice(0, 6)"
                     :key="item.id"
@@ -191,6 +540,9 @@ const handleLogout = () => {
                       {{ item.message }}
                     </p>
                   </div>
+                </div>
+                <div v-else class="p-5 text-center text-xs font-mono text-slate-400">
+                  Aucun événement récent pour le moment.
                 </div>
               </div>
             </div>
@@ -258,6 +610,13 @@ const handleLogout = () => {
               >
                 (#{{ userStore.rank }})
               </span>
+              <span
+                v-if="userStore.totpSetupRequired"
+                class="px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[9px] font-mono uppercase"
+                title="Configuration 2FA requise pour les administrateurs"
+              >
+                2FA
+              </span>
             </RouterLink>
 
             <!-- Logout Button -->
@@ -286,14 +645,14 @@ const handleLogout = () => {
               class="flex items-center space-x-2 font-rajdhani font-bold text-xs uppercase tracking-wider"
             >
               <RouterLink
-                to="/login"
-                class="px-4 py-1.5 border border-[#333f59] bg-[#004e7a]/40 hover:bg-[#004e7a] text-slate-200 hover:text-white rounded transition-colors"
+                :to="{ path: '/login', query: { tab: 'login' } }"
+                class="px-3 sm:px-4 py-1.5 border border-[#333f59] bg-[#004e7a]/40 hover:bg-[#004e7a] text-slate-200 hover:text-white rounded transition-colors"
               >
                 Connexion
               </RouterLink>
               <RouterLink
-                to="/login"
-                class="px-4 py-1.5 bg-white hover:bg-slate-200 text-slate-900 rounded font-extrabold transition-colors shadow"
+                :to="{ path: '/login', query: { tab: 'register' } }"
+                class="px-3 sm:px-4 py-1.5 bg-white hover:bg-slate-200 text-slate-900 rounded font-extrabold transition-colors shadow"
               >
                 S'inscrire
               </RouterLink>
@@ -301,6 +660,92 @@ const handleLogout = () => {
           </template>
         </div>
       </div>
+    </div>
+
+    <!-- Mobile Navigation Drawer (< md) -->
+    <div
+      v-if="showMobileMenu"
+      class="md:hidden border-t border-[#333f59]/60 bg-[#0d1f38] px-4 py-4 space-y-3"
+    >
+      <!-- Mobile Search Form -->
+      <form class="relative w-full" @submit.prevent="handleSearchSubmit">
+        <span
+          class="absolute inset-y-0 left-0 flex items-center pl-3 pointer-events-none text-slate-400"
+        >
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2.5"
+              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
+            />
+          </svg>
+        </span>
+        <input
+          v-model="searchQuery"
+          type="text"
+          autocomplete="off"
+          placeholder="Rechercher un défi, un joueur..."
+          aria-label="Rechercher un défi ou un joueur (mobile)"
+          class="w-full py-2 pl-9 pr-4 rounded-md bg-white text-slate-900 placeholder-slate-400 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#7ec8ff]"
+          @focus="ensureSearchDataLoaded()"
+        />
+      </form>
+
+      <!-- Mobile Nav Links -->
+      <nav class="flex flex-col space-y-1 font-rajdhani text-sm font-semibold tracking-wider uppercase">
+        <RouterLink
+          to="/"
+          :class="[
+            route.path === '/'
+              ? 'text-[#7ec8ff] bg-[#162545] border-l-2 border-[#7ec8ff]'
+              : 'text-slate-300 hover:text-white hover:bg-[#162545]/60',
+            'px-3 py-2 rounded transition-colors',
+          ]"
+        >
+          Accueil
+        </RouterLink>
+        <RouterLink
+          to="/challenges"
+          :class="[
+            route.path.startsWith('/challenges')
+              ? 'text-[#7ec8ff] bg-[#162545] border-l-2 border-[#7ec8ff]'
+              : 'text-slate-300 hover:text-white hover:bg-[#162545]/60',
+            'px-3 py-2 rounded transition-colors',
+          ]"
+        >
+          Défis
+        </RouterLink>
+        <RouterLink
+          to="/scoreboard"
+          :class="[
+            route.path.startsWith('/scoreboard')
+              ? 'text-[#7ec8ff] bg-[#162545] border-l-2 border-[#7ec8ff]'
+              : 'text-slate-300 hover:text-white hover:bg-[#162545]/60',
+            'px-3 py-2 rounded transition-colors',
+          ]"
+        >
+          Classement
+        </RouterLink>
+        <RouterLink
+          v-if="userStore.isAdmin"
+          to="/admin/challenges"
+          :class="[
+            route.path.startsWith('/admin')
+              ? 'text-[#ffcc00] bg-[#162545] border-l-2 border-[#ffcc00]'
+              : 'text-amber-300 hover:text-white hover:bg-[#162545]/60',
+            'px-3 py-2 rounded transition-colors flex items-center gap-2 font-bold',
+          ]"
+        >
+          <span class="w-1.5 h-1.5 rounded-full bg-[#ff3e3e]"></span>
+          <span>Admin</span>
+          <span
+            class="text-[9px] px-1 rounded bg-[#ffcc00]/20 text-[#ffcc00] border border-[#ffcc00]/50 font-mono"
+          >
+            ROOT
+          </span>
+        </RouterLink>
+      </nav>
     </div>
   </header>
 </template>
