@@ -179,82 +179,85 @@ const leaderboard = computed(() => {
 <template>
   <div class="space-y-16 py-4 font-inter text-slate-100">
     <!-- ========================================== -->
-    <!-- HERO SECTION                               -->
+    <!-- HERO SECTION (2 colonnes : Texte + Logo)   -->
     <!-- ========================================== -->
-    <section class="space-y-8">
-      <!-- Brand Logo -->
-      <div>
-        <img
-          src="/branding/kraken_logo_v3.svg"
-          alt="Kraken"
-          class="h-16 sm:h-20 w-auto object-contain"
-        />
-      </div>
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
+      <!-- Colonne Gauche : Accroche, CTA & Stats -->
+      <div class="lg:col-span-7 space-y-8">
+        <!-- Tag Category -->
+        <div class="flex items-center gap-2">
+          <span class="w-2 h-2 bg-[#ff3e3e]"></span>
+          <span class="text-xs font-bold text-[#ff3e3e] uppercase tracking-wider font-rajdhani">
+            Plateforme d'entraînement cybersécurité
+          </span>
+        </div>
 
-      <!-- Tag Category -->
-      <div class="flex items-center gap-2">
-        <span class="w-2 h-2 bg-[#ff3e3e]"></span>
-        <span class="text-xs font-bold text-[#ff3e3e] uppercase tracking-wider font-rajdhani">
-          Plateforme d'entraînement cybersécurité
-        </span>
-      </div>
+        <!-- Main Title -->
+        <div class="space-y-1">
+          <h1
+            class="text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-white font-inter"
+          >
+            Entraîne-toi.
+          </h1>
+          <h1
+            class="text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#ff3e3e] font-inter"
+          >
+            Deviens un pro.
+          </h1>
+        </div>
 
-      <!-- Main Title -->
-      <div class="space-y-1">
-        <h1
-          class="text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-white font-inter"
+        <!-- Hero Subtitle -->
+        <p class="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
+          <template v-if="!IS_DEMO_MODE && realChallenges.length > 0">
+            {{ realChallenges.length }} challenges techniques et réalistes en conditions isolées —
+            web, cryptographie, forensic et scénarios complets.<br />
+          </template>
+          <template v-else>
+            Des challenges techniques et réalistes en conditions isolées — web, cryptographie,
+            forensic et scénarios complets.<br />
+          </template>
+          Instances Docker isolées, suivi de progression, classements en temps réel. 100% gratuit, 0%
+          de blabla.
+        </p>
+
+        <!-- Action Buttons -->
+        <div
+          class="flex flex-wrap items-center gap-4 pt-2 font-rajdhani font-bold text-sm tracking-wider uppercase"
         >
-          Entraîne-toi.
-        </h1>
-        <h1
-          class="text-4xl sm:text-5xl lg:text-6xl font-black uppercase tracking-tight text-[#ff3e3e] font-inter"
-        >
-          Deviens un pro.
-        </h1>
-      </div>
+          <RouterLink
+            to="/login"
+            class="bg-white hover:bg-slate-200 text-slate-950 px-6 py-2.5 rounded shadow transition-all cursor-pointer inline-block"
+          >
+            Crée un compte
+          </RouterLink>
+          <RouterLink
+            to="/challenges"
+            class="bg-[#004e7a]/40 hover:bg-[#004e7a] text-white border border-[#7ec8ff]/40 hover:border-[#7ec8ff] px-6 py-2.5 rounded transition-all flex items-center justify-center cursor-pointer"
+          >
+            Explorer les défis
+          </RouterLink>
+        </div>
 
-      <!-- Hero Subtitle -->
-      <p class="text-slate-300 text-sm sm:text-base max-w-2xl leading-relaxed">
-        <template v-if="!IS_DEMO_MODE && realChallenges.length > 0">
-          {{ realChallenges.length }} challenges techniques et réalistes en conditions isolées —
-          web, cryptographie, forensic et scénarios complets.<br />
-        </template>
-        <template v-else>
-          Des challenges techniques et réalistes en conditions isolées — web, cryptographie,
-          forensic et scénarios complets.<br />
-        </template>
-        Instances Docker isolées, suivi de progression, classements en temps réel. 100% gratuit, 0%
-        de blabla.
-      </p>
-
-      <!-- Action Buttons -->
-      <div
-        class="flex flex-wrap items-center gap-4 pt-2 font-rajdhani font-bold text-sm tracking-wider uppercase"
-      >
-        <RouterLink
-          to="/login"
-          class="bg-white hover:bg-slate-200 text-slate-950 px-6 py-2.5 rounded shadow transition-all cursor-pointer inline-block"
-        >
-          Crée un compte
-        </RouterLink>
-        <RouterLink
-          to="/challenges"
-          class="bg-[#004e7a]/40 hover:bg-[#004e7a] text-white border border-[#7ec8ff]/40 hover:border-[#7ec8ff] px-6 py-2.5 rounded transition-all flex items-center justify-center cursor-pointer"
-        >
-          Explorer les défis
-        </RouterLink>
-      </div>
-
-      <!-- Quick Stats -->
-      <div class="grid grid-cols-3 gap-6 max-w-lg pt-4 border-t border-[#333f59]/40 font-rajdhani">
-        <div v-for="stat in quickStats" :key="stat.label" class="space-y-0.5">
-          <div class="text-2xl sm:text-3xl font-black text-white tracking-tight">
-            {{ stat.value }}
-          </div>
-          <div class="text-[11px] font-semibold text-slate-400 tracking-wider">
-            {{ stat.label }}
+        <!-- Quick Stats -->
+        <div class="grid grid-cols-3 gap-6 max-w-lg pt-4 border-t border-[#333f59]/40 font-rajdhani">
+          <div v-for="stat in quickStats" :key="stat.label" class="space-y-0.5">
+            <div class="text-2xl sm:text-3xl font-black text-white tracking-tight">
+              {{ stat.value }}
+            </div>
+            <div class="text-[11px] font-semibold text-slate-400 tracking-wider">
+              {{ stat.label }}
+            </div>
           </div>
         </div>
+      </div>
+
+      <!-- Colonne Droite : Grand Logo Kraken -->
+      <div class="lg:col-span-5 flex items-center justify-center">
+        <img
+          src="/branding/kraken_logo_v3.svg"
+          alt="Kraken — Capture The Flag"
+          class="w-full max-w-sm lg:max-w-md h-auto object-contain mix-blend-lighten select-none pointer-events-none"
+        />
       </div>
     </section>
 
