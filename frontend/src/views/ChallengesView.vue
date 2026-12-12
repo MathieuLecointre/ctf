@@ -39,6 +39,7 @@ const flagFeedback = ref({ message: '', type: '' })
 function applyRouteChallengeSelection() {
   const rawId = typeof route.query.challenge === 'string' ? route.query.challenge.trim() : ''
   const rawQ = typeof route.query.q === 'string' ? route.query.q.trim() : ''
+  const rawCategory = typeof route.query.category === 'string' ? route.query.category.trim() : ''
   searchFilter.value = rawQ
 
   if (rawId && challenges.value.length > 0) {
@@ -54,6 +55,14 @@ function applyRouteChallengeSelection() {
     selectChallenge(filteredChallenges.value[0])
     return true
   }
+  // Arrivée depuis « Choisis ton terrain de jeu » : /challenges?category=Crypto
+  if (rawCategory && OFFICIAL_CATEGORIES.includes(rawCategory)) {
+    selectedCategoryFilter.value = rawCategory
+    if (filteredChallenges.value.length > 0) {
+      selectChallenge(filteredChallenges.value[0])
+      return true
+    }
+  }
   return false
 }
 
@@ -67,7 +76,7 @@ function clearSearchFilter() {
 }
 
 watch(
-  () => [route.query.challenge, route.query.q],
+  () => [route.query.challenge, route.query.q, route.query.category],
   () => {
     applyRouteChallengeSelection()
   },

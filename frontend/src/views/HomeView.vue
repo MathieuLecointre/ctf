@@ -1,11 +1,12 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
 import challengeService from '../services/challengeService'
 import { IS_DEMO_MODE } from '../config/env'
 
 const userStore = useUserStore()
+const router = useRouter()
 
 const realChallenges = ref([])
 const realScoreboard = ref([])
@@ -87,24 +88,45 @@ const categories = computed(() => {
   }
   const countBy = (cat) => activeChallenges.value.filter((c) => c.category === cat).length
   return [
-    { name: 'WEB', challengesCount: countBy('Web'), icon: 'globe', comingSoon: false },
-    { name: 'CRYPTO', challengesCount: countBy('Crypto'), icon: 'key', comingSoon: false },
+    {
+      name: 'WEB',
+      filter: 'Web',
+      challengesCount: countBy('Web'),
+      icon: 'globe',
+      comingSoon: false,
+    },
+    {
+      name: 'CRYPTO',
+      filter: 'Crypto',
+      challengesCount: countBy('Crypto'),
+      icon: 'key',
+      comingSoon: false,
+    },
     {
       name: 'FORENSIC',
+      filter: 'Forensic',
       challengesCount: countBy('Forensic'),
       icon: 'fingerprint',
       comingSoon: false,
     },
-    { name: 'RÉSEAU', challengesCount: 2, icon: 'wifi', comingSoon: true },
-    { name: 'SYSTÈME', challengesCount: 2, icon: 'chip', comingSoon: true },
+    { name: 'RÉSEAU', filter: 'Réseau', challengesCount: 2, icon: 'wifi', comingSoon: true },
+    { name: 'SYSTÈME', filter: 'Système', challengesCount: 2, icon: 'chip', comingSoon: true },
     {
       name: 'TOUS LES DÉFIS',
+      filter: 'ALL',
       challengesCount: activeChallenges.value.length,
       icon: 'code',
       comingSoon: false,
     },
   ]
 })
+
+// Ouvre la page Défis filtrée sur la catégorie choisie
+function openCategory(cat) {
+  if (cat.comingSoon) return
+  const query = cat.filter && cat.filter !== 'ALL' ? { category: cat.filter } : {}
+  router.push({ path: '/challenges', query })
+}
 
 // Upcoming SAE6 Challenges Preview (non-interactive roadmap)
 const upcomingTracks = [
@@ -402,6 +424,11 @@ const leaderboard = computed(() => {
         <div
           v-for="cat in categories"
           :key="cat.name"
+          :role="cat.comingSoon ? undefined : 'link'"
+          :tabindex="cat.comingSoon ? undefined : 0"
+          :aria-label="cat.comingSoon ? undefined : `Voir les défis ${cat.name}`"
+          @click="openCategory(cat)"
+          @keydown.enter="openCategory(cat)"
           :class="[
             cat.comingSoon
               ? 'bg-[#162545]/25 border-[#333f59]/70 opacity-85 cursor-default'
