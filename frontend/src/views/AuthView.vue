@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useUserStore } from '../stores/userStore'
+import authService from '../services/authService'
 
 const router = useRouter()
 const route = useRoute()
@@ -26,15 +27,43 @@ const usernameInput = ref('')
 const totpCode = ref('')
 const showPassword = ref(false)
 const errorMessage = ref('')
+const successMessage = ref('')
+
+// Forgot password (TOTP self-service reset)
+const isForgotPasswordMode = ref(false)
+const resetTotpCode = ref('')
+const resetNewPassword = ref('')
+const resetConfirmPassword = ref('')
+const isResettingPassword = ref(false)
 
 const isTwoFactorStep = computed(() => Boolean(userStore.pending2FAToken))
 
 const switchTab = (tab) => {
   activeTab.value = tab
+  isForgotPasswordMode.value = false
   errorMessage.value = ''
+  successMessage.value = ''
   confirmPassword.value = ''
   totpCode.value = ''
   userStore.clearPending2FA()
+}
+
+const openForgotPassword = () => {
+  isForgotPasswordMode.value = true
+  errorMessage.value = ''
+  successMessage.value = ''
+  resetTotpCode.value = ''
+  resetNewPassword.value = ''
+  resetConfirmPassword.value = ''
+  userStore.clearPending2FA()
+}
+
+const closeForgotPassword = () => {
+  isForgotPasswordMode.value = false
+  errorMessage.value = ''
+  resetTotpCode.value = ''
+  resetNewPassword.value = ''
+  resetConfirmPassword.value = ''
 }
 
 const cancelTwoFactor = () => {
@@ -84,6 +113,7 @@ function extractApiErrorMessage(err) {
 
 const handleAuth = async () => {
   errorMessage.value = ''
+  successMessage.value = ''
 
   if (!email.value.trim()) {
     errorMessage.value = 'Veuillez saisir votre adresse email.'
@@ -158,6 +188,51 @@ const handleVerify2FA = async () => {
     }
   }
 }
+
+const handlePasswordReset = async () => {
+  errorMessage.value = ''
+  successMessage.value = ''
+
+  if (!email.value.trim()) {
+    errorMessage.value = 'Veuillez saisir votre adresse email.'
+    return
+  }
+
+  const cleanCode = resetTotpCode.value.replace(/\s+/g, '')
+  if (!/^\d{6}$/.test(cleanCode)) {
+    errorMessage.value = 'Veuillez saisir un code TOTP valide à 6 chiffres.'
+    return
+  }
+
+  if (!resetNewPassword.value || resetNewPassword.value.length < 8) {
+    errorMessage.value = 'Le nouveau mot de passe doit contenir au moins 8 caractères.'
+    return
+  }
+
+  if (resetNewPassword.value !== resetConfirmPassword.value) {
+    errorMessage.value = 'Les deux nouveaux mots de passe ne correspondent pas.'
+    return
+  }
+
+  isResettingPassword.value = true
+  try {
+    const res = await authService.resetPasswordWithTotp({
+      email: email.value.trim(),
+      code: cleanCode,
+      newPassword: resetNewPassword.value,
+      confirmPassword: resetConfirmPassword.value,
+    })
+    password.value = ''
+    closeForgotPassword()
+    activeTab.value = 'login'
+    successMessage.value =
+      res?.message || 'Mot de passe réinitialisé avec succès. Vous pouvez vous connecter.'
+  } catch (err) {
+    errorMessage.value = extractApiErrorMessage(err)
+  } finally {
+    isResettingPassword.value = false
+  }
+}
 </script>
 
 <template>
@@ -192,7 +267,13 @@ const handleVerify2FA = async () => {
             class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0a1a2f] border border-[#333f59] text-[10px] font-mono text-[#7ec8ff] uppercase tracking-widest"
           >
             <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-            {{ isTwoFactorStep ? 'VÉRIFICATION TOTP 2FA' : 'PORTAIL AUTHENTIFICATION SECURE' }}
+            {{
+              isTwoFactorStep
+                ? 'VÉRIFICATION TOTP 2FA'
+                : isForgotPasswordMode
+                  ? 'RÉINITIALISATION MOT DE PASSE'
+                  : 'PORTAIL AUTHENTIFICATION SECURE'
+            }}
           </div>
           <div class="flex justify-center pt-1">
             <img
@@ -205,14 +286,16 @@ const handleVerify2FA = async () => {
             {{
               isTwoFactorStep
                 ? 'Saisissez le code à 6 chiffres généré par votre application'
-                : 'Accès réservé aux auditeurs et étudiants'
+                : isForgotPasswordMode
+                  ? 'Réinitialisation autonome via votre application 2FA TOTP'
+                  : 'Accès réservé aux auditeurs et étudiants'
             }}
           </p>
         </div>
 
-        <!-- Mode Toggle Tabs (Login / Register - hidden during 2FA step) -->
+        <!-- Mode Toggle Tabs (Login / Register - hidden during 2FA & Forgot Password steps) -->
         <div
-          v-if="!isTwoFactorStep"
+          v-if="!isTwoFactorStep && !isForgotPasswordMode"
           class="grid grid-cols-2 p-1 bg-[#0a1a2f] border border-[#333f59] rounded-lg font-rajdhani text-xs font-bold uppercase tracking-wider"
         >
           <button
@@ -239,6 +322,22 @@ const handleVerify2FA = async () => {
           >
             S'inscrire
           </button>
+        </div>
+
+        <!-- Success Feedback Message -->
+        <div
+          v-if="successMessage"
+          class="p-3 bg-emerald-500/10 border border-emerald-500/50 rounded text-xs font-mono text-emerald-300 flex items-center gap-2"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
+            />
+          </svg>
+          <span>{{ successMessage }}</span>
         </div>
 
         <!-- Error Feedback Message -->
@@ -332,6 +431,103 @@ const handleVerify2FA = async () => {
         </form>
 
         <!-- ========================================== -->
+        <!-- FORGOT PASSWORD: TOTP SELF-SERVICE RESET   -->
+        <!-- ========================================== -->
+        <form
+          v-else-if="isForgotPasswordMode"
+          class="space-y-4"
+          @submit.prevent="handlePasswordReset"
+        >
+          <!-- Email Field -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-mono uppercase text-slate-300 tracking-wider">
+              Adresse Email du compte
+            </label>
+            <input
+              v-model="email"
+              type="email"
+              required
+              placeholder="pseudo@ctf-upjv.test"
+              class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white placeholder-slate-600 rounded-lg px-3.5 py-2.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            />
+          </div>
+
+          <!-- TOTP 6-digit code -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-mono uppercase text-slate-300 tracking-wider">
+              Code 2FA TOTP (6 chiffres)
+            </label>
+            <input
+              v-model="resetTotpCode"
+              type="text"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              maxlength="6"
+              required
+              placeholder="000000"
+              class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white placeholder-slate-600 rounded-lg px-4 py-2.5 text-center text-lg font-mono font-bold tracking-[0.4em] focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            />
+          </div>
+
+          <!-- New Password -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-mono uppercase text-slate-300 tracking-wider">
+              Nouveau Mot de Passe (8 car. min)
+            </label>
+            <input
+              v-model="resetNewPassword"
+              :type="showPassword ? 'text' : 'password'"
+              minlength="8"
+              required
+              placeholder="••••••••••••"
+              class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white placeholder-slate-600 rounded-lg px-3.5 py-2.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            />
+          </div>
+
+          <!-- Confirm New Password -->
+          <div class="space-y-1.5">
+            <label class="block text-xs font-mono uppercase text-slate-300 tracking-wider">
+              Confirmer le Nouveau Mot de Passe
+            </label>
+            <input
+              v-model="resetConfirmPassword"
+              :type="showPassword ? 'text' : 'password'"
+              minlength="8"
+              required
+              placeholder="••••••••••••"
+              class="w-full bg-[#0a1a2f] border border-[#333f59] focus:border-[#7ec8ff] text-white placeholder-slate-600 rounded-lg px-3.5 py-2.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#7ec8ff] transition-all"
+            />
+          </div>
+
+          <button
+            type="submit"
+            :disabled="isResettingPassword"
+            class="w-full bg-gradient-to-r from-[#004e7a] to-[#7ec8ff] hover:from-[#004e7a]/90 hover:to-[#7ec8ff]/90 text-white font-rajdhani font-bold py-3 rounded-lg text-sm uppercase tracking-wider shadow-lg shadow-[#004e7a]/40 transition-all duration-200 flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-not-allowed"
+          >
+            <span>
+              {{ isResettingPassword ? 'Réinitialisation...' : 'Réinitialiser le mot de passe' }}
+            </span>
+          </button>
+
+          <!-- Help note for accounts without 2FA -->
+          <div
+            class="p-3 bg-[#0a1a2f]/80 border border-[#333f59] rounded-lg text-[11px] font-mono text-slate-400 leading-relaxed"
+          >
+            <span class="text-[#7ec8ff] font-bold">Pas de 2FA activée ?</span>
+            Kraken est 100 % auto-hébergé sans serveur mail externe : demandez à un administrateur ou
+            enseignant de réinitialiser votre accès.
+          </div>
+
+          <button
+            type="button"
+            class="w-full text-xs font-mono text-slate-400 hover:text-white transition-colors py-1 cursor-pointer"
+            @click="closeForgotPassword"
+          >
+            ← Retour à la connexion
+          </button>
+        </form>
+
+        <!-- ========================================== -->
         <!-- STEP 1: EMAIL & PASSWORD FORM              -->
         <!-- ========================================== -->
         <form v-else class="space-y-4" @submit.prevent="handleAuth">
@@ -387,13 +583,14 @@ const handleVerify2FA = async () => {
               <label class="block text-xs font-mono uppercase text-slate-300 tracking-wider">
                 Mot de Passe
               </label>
-              <a
+              <button
                 v-if="activeTab === 'login'"
-                href="#"
-                class="text-[11px] font-mono text-[#7ec8ff] hover:underline"
+                type="button"
+                class="text-[11px] font-mono text-[#7ec8ff] hover:underline cursor-pointer"
+                @click="openForgotPassword"
               >
                 Oublié ?
-              </a>
+              </button>
             </div>
             <div class="relative">
               <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-500">
