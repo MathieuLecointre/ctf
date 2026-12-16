@@ -179,6 +179,43 @@ class TwoFactorStatusResponse(BaseModel):
     message: str
 
 
+class PasswordResetTotpRequest(BaseModel):
+    email: EmailField
+    code: str = Field(..., min_length=6, max_length=12, examples=["123456"])
+    new_password: Optional[str] = Field(None, min_length=8, max_length=100)
+    nouveau_mot_de_passe: Optional[str] = Field(None, min_length=8, max_length=100)
+    confirm_password: Optional[str] = Field(None, max_length=100)
+    confirmPassword: Optional[str] = Field(None, max_length=100)
+    confirmation_mot_de_passe: Optional[str] = Field(None, max_length=100)
+
+    @model_validator(mode="after")
+    def validate_new_password(self):
+        if not self.new_password and not self.nouveau_mot_de_passe:
+            raise ValueError("Le nouveau mot de passe est requis (minimum 8 caractères).")
+        if not self.new_password:
+            self.new_password = self.nouveau_mot_de_passe
+
+        confirmations = [
+            val
+            for val in (
+                self.confirmation_mot_de_passe,
+                self.confirm_password,
+                self.confirmPassword,
+            )
+            if val is not None
+        ]
+        if not confirmations:
+            raise ValueError("La confirmation du nouveau mot de passe est requise.")
+        for confirm_val in confirmations:
+            if confirm_val != self.new_password:
+                raise ValueError("Les deux mots de passe ne correspondent pas.")
+        return self
+
+
+class PasswordResetResponse(BaseModel):
+    message: str
+
+
 class TokenPayload(BaseModel):
     sub: str
     role: str

@@ -101,6 +101,7 @@ def test_fastapi_routes():
     assert "/api/auth/2fa/enable" in paths
     assert "/api/auth/2fa/verify" in paths
     assert "/api/auth/2fa/disable" in paths
+    assert "/api/auth/password-reset/totp" in paths
     assert "/api/challenges" in paths
     assert "/api/instances" in paths
     assert "get" in openapi_schema["paths"]["/api/instances"], "GET /api/instances required by frontend challengeService.getInstances()"
@@ -450,6 +451,115 @@ def test_totp_2fa_full_flow():
     print("  ✅ Parcours complet 2FA TOTP (chiffrement, QR, anti-rejeu, 5 essais, politique admin) validé.")
 
 
+def test_password_reset_with_totp():
+    print("[*] 10. Test réinitialisation autonome du mot de passe via 2FA TOTP...")
+    from fastapi import HTTPException
+    from pydantic import ValidationError
+    import pyotp
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from backend.api.routes_auth import reset_password_with_totp
+    from backend.core.security import get_password_hash, verify_password
+    from backend.core.totp import encrypt_totp_secret, generate_totp_secret
+    from backend.models.schemas import PasswordResetTotpRequest
+
+    # Validation schéma : confirmation différente -> 422
+    try:
+        PasswordResetTotpRequest(
+            email="alice@ctf.local",
+            code="123456",
+            new_password="NewPassword123!",
+            confirm_password="OtherPassword123!",
+        )
+        assert False, "Mismatched password confirmation must fail"
+    except ValidationError as ve:
+        assert "ne correspondent pas" in str(ve)
+
+    async def _run_reset_checks():
+        with patch("backend.core.totp.get_redis_client", new=AsyncMock(return_value=None)):
+            secret = generate_totp_secret()
+            user = Utilisateur(
+                id_utilisateur=88,
+                pseudo="reset_player",
+                email="reset@ctf.local",
+                mot_de_passe_hash=get_password_hash("OldPassword123!"),
+                role="joueur",
+                est_banni=False,
+                totp_actif=True,
+                totp_secret_chiffre=encrypt_totp_secret(secret),
+            )
+            fake_db = AsyncMock()
+            fake_db.commit = AsyncMock()
+            exec_res = MagicMock()
+            exec_res.scalar_one_or_none.return_value = user
+            fake_db.execute = AsyncMock(return_value=exec_res)
+
+            # Mauvais code TOTP -> 400 générique
+            valid_code = pyotp.TOTP(secret).now()
+            wrong_code = "000000" if valid_code != "000000" else "999999"
+            try:
+                await reset_password_with_totp(
+                    body=PasswordResetTotpRequest(
+                        email="reset@ctf.local",
+                        code=wrong_code,
+                        new_password="NewPassword123!",
+                        confirm_password="NewPassword123!",
+                    ),
+                    db=fake_db,
+                )
+                assert False, "Wrong TOTP code must be rejected"
+            except HTTPException as exc:
+                assert exc.status_code == 400
+
+            # Bon code TOTP -> mot de passe mis à jour
+            res = await reset_password_with_totp(
+                body=PasswordResetTotpRequest(
+                    email="reset@ctf.local",
+                    code=valid_code,
+                    new_password="NewPassword123!",
+                    confirm_password="NewPassword123!",
+                ),
+                db=fake_db,
+            )
+            assert "réinitialisé" in res.message.lower()
+            assert verify_password("NewPassword123!", user.mot_de_passe_hash)
+            assert not verify_password("OldPassword123!", user.mot_de_passe_hash)
+
+            # Rejeu du même code TOTP -> rejeté 400
+            try:
+                await reset_password_with_totp(
+                    body=PasswordResetTotpRequest(
+                        email="reset@ctf.local",
+                        code=valid_code,
+                        new_password="AnotherPassword123!",
+                        confirm_password="AnotherPassword123!",
+                    ),
+                    db=fake_db,
+                )
+                assert False, "Replayed TOTP code must be rejected"
+            except HTTPException as exc:
+                assert exc.status_code == 400
+
+            # Compte sans 2FA -> rejeté 400 générique
+            user.totp_actif = False
+            next_code = pyotp.TOTP(secret).at((int(__import__("time").time() // 30) + 1) * 30)
+            try:
+                await reset_password_with_totp(
+                    body=PasswordResetTotpRequest(
+                        email="reset@ctf.local",
+                        code=next_code,
+                        new_password="AnotherPassword123!",
+                        confirm_password="AnotherPassword123!",
+                    ),
+                    db=fake_db,
+                )
+                assert False, "Account without active 2FA must be rejected"
+            except HTTPException as exc:
+                assert exc.status_code == 400
+
+    asyncio.run(_run_reset_checks())
+    print("  ✅ Réinitialisation autonome du mot de passe via 2FA TOTP validée.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DU BACKEND (ALIGNEMENT POSTGRESQL 16 & CONTRATS)")
@@ -463,6 +573,7 @@ if __name__ == "__main__":
     test_traefik_provider_config()
     test_register_password_confirmation_and_mtls_timeout()
     test_totp_2fa_full_flow()
+    test_password_reset_with_totp()
     print("=" * 60)
     print("🏆 TOUS LES TESTS D'INTÉGRATION BACKEND ONT RÉUSSI !")
     print("=" * 60)

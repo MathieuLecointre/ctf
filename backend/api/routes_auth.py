@@ -32,6 +32,8 @@ from backend.core.totp import (
 )
 from backend.models.db_models import Categorie, Challenge, Soumission, Utilisateur
 from backend.models.schemas import (
+    PasswordResetResponse,
+    PasswordResetTotpRequest,
     Token,
     TwoFactorChallengeResponse,
     TwoFactorDisableRequest,
@@ -513,6 +515,67 @@ async def disable_2fa(
         totp_actif=False,
         totp_enabled=False,
         message="Authentification à deux facteurs désactivée.",
+    )
+
+
+@router.post(
+    "/password-reset/totp",
+    response_model=PasswordResetResponse,
+    dependencies=[Depends(rate_limit(max_requests=5, window_seconds=600, action="auth_pwd_reset"))],
+    summary="Réinitialisation autonome du mot de passe via code 2FA TOTP"
+)
+async def reset_password_with_totp(
+    body: PasswordResetTotpRequest,
+    db: AsyncSession = Depends(get_db),
+) -> Any:
+    """
+    Permet à un utilisateur ayant activé la 2FA TOTP de réinitialiser son mot de passe
+    sans serveur mail externe.
+    - Rate-limité à 5 essais par 10 minutes.
+    - Message d'erreur uniforme (anti-énumération de comptes / statut 2FA).
+    - Anti-rejeu Redis sur le code TOTP utilisé.
+    """
+    generic_error = HTTPException(
+        status_code=status.HTTP_400_BAD_REQUEST,
+        detail=(
+            "Impossible de réinitialiser le mot de passe : vérifiez l'adresse email, "
+            "le code TOTP à 6 chiffres et que la double authentification est bien activée sur ce compte."
+        ),
+    )
+
+    clean_email = body.email.strip().lower()
+    query = select(Utilisateur).where(func.lower(Utilisateur.email) == clean_email)
+    user = (await db.execute(query)).scalar_one_or_none()
+
+    if (
+        not user
+        or user.est_banni
+        or not getattr(user, "totp_actif", False)
+        or not user.totp_secret_chiffre
+    ):
+        raise generic_error
+
+    try:
+        secret = decrypt_totp_secret(user.totp_secret_chiffre)
+    except ValueError:
+        raise generic_error
+
+    matched_step = verify_totp_code(secret, body.code)
+    if matched_step is None:
+        raise generic_error
+
+    fresh = await mark_totp_step_used(user.id_utilisateur, matched_step)
+    if not fresh:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Ce code TOTP a déjà été utilisé. Patientez jusqu'au prochain code.",
+        )
+
+    user.mot_de_passe_hash = get_password_hash(body.new_password)
+    await db.commit()
+
+    return PasswordResetResponse(
+        message="Mot de passe réinitialisé avec succès. Vous pouvez maintenant vous connecter."
     )
 
 

@@ -59,6 +59,19 @@ export const authService = {
   },
 
   /**
+   * Reset forgotten password autonomously using TOTP 2FA code (no SMTP required)
+   */
+  async resetPasswordWithTotp({ email, code, newPassword, confirmPassword }) {
+    const response = await api.post('/auth/password-reset/totp', {
+      email,
+      code,
+      new_password: newPassword,
+      confirm_password: confirmPassword,
+    })
+    return response.data
+  },
+
+  /**
    * Register new user
    */
   async register(userData) {
