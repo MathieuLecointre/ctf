@@ -716,8 +716,20 @@ const submitFlag = async () => {
     const result = await challengeService.submitFlag(chalId, flagInput.value)
     const isValid = Boolean(result?.is_valid || result?.valid || result?.status === 'valid')
     if (isValid) {
+      const alreadySolved = Boolean(result?.already_solved)
+      const awardedPoints =
+        typeof result?.points_awarded === 'number'
+          ? result.points_awarded
+          : alreadySolved
+            ? 0
+            : selectedChallenge.value.points
+
       flagFeedback.value = {
-        message: `Bravo ! Flag valide (+${selectedChallenge.value.points} pts)`,
+        message:
+          result?.message ||
+          (alreadySolved
+            ? 'Flag valide ! Défi déjà résolu (aucun point supplémentaire).'
+            : `Bravo ! Flag valide (+${awardedPoints} pts)`),
         type: 'success',
       }
 
@@ -727,7 +739,7 @@ const submitFlag = async () => {
         markInstanceStoppedLocally(chalId, 'arretee')
       }
 
-      if (userStore.isAuthenticated) {
+      if (userStore.isAuthenticated && !alreadySolved) {
         const serverScore = result?.new_score ?? result?.score ?? result?.total_points
         userStore.addSolvedChallenge(selectedChallenge.value, serverScore)
         if (typeof serverScore !== 'number' && !IS_DEMO_MODE) {
@@ -739,9 +751,11 @@ const submitFlag = async () => {
 
       notifStore.addNotification({
         id: Date.now(),
-        title: 'FLAG VALIDÉ !',
+        title: alreadySolved ? 'DÉFI DÉJÀ VALIDÉ' : 'FLAG VALIDÉ !',
         category: 'FLAG_SOLVED',
-        message: `Vous avez validé "${selectedChallenge.value.title}" (+${selectedChallenge.value.points} pts).`,
+        message: alreadySolved
+          ? `Flag correct pour "${selectedChallenge.value.title}" (déjà résolu, instance arrêtée).`
+          : `Vous avez validé "${selectedChallenge.value.title}" (+${awardedPoints} pts).`,
         timestamp: new Date().toLocaleTimeString('fr-FR', {
           hour: '2-digit',
           minute: '2-digit',

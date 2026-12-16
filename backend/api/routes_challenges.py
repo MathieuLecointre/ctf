@@ -193,6 +193,46 @@ async def get_challenge_details(
 # VALIDATION DE FLAG (SOUMISSION)
 # ==============================================================================
 
+async def _stop_active_instance_after_solve(
+    db: AsyncSession,
+    user_id: int,
+    challenge_id: int,
+) -> bool:
+    """Arrête automatiquement l'instance active du joueur après validation d'un flag correct."""
+    active_inst_query = select(Instance).where(
+        Instance.id_utilisateur == user_id,
+        Instance.id_challenge == challenge_id,
+        Instance.statut.in_(["creation", "en_ligne"]),
+    )
+    active_inst = (await db.execute(active_inst_query)).scalar_one_or_none()
+    if not active_inst:
+        return False
+
+    cid = active_inst.container_id or active_inst.url_cible
+    now = datetime.now(timezone.utc)
+    lancement = active_inst.date_lancement
+    if lancement and lancement.tzinfo is None:
+        lancement = lancement.replace(tzinfo=timezone.utc)
+    active_inst.statut = "arretee"
+    active_inst.date_fin = max(now, lancement) if lancement else now
+    await db.commit()
+
+    if cid:
+        try:
+            stopped = await docker_manager.stop_instance(cid)
+            if not stopped:
+                logger.warning(
+                    f"Arrêt auto après flag : l'orchestrateur a retourné False pour le conteneur {cid} "
+                    f"(instance #{active_inst.id_instance}, user #{user_id})."
+                )
+        except Exception as stop_err:
+            logger.warning(
+                f"Arrêt auto après flag : échec DELETE conteneur {cid} "
+                f"(instance #{active_inst.id_instance}, user #{user_id}) : {stop_err}"
+            )
+    return True
+
+
 @router.post(
     "/challenges/{challenge_id}/flag",
     dependencies=[Depends(rate_limit(max_requests=10, window_seconds=60, action="flag_submit"))],
@@ -209,11 +249,11 @@ async def submit_challenge_flag(
     Soumission et validation d'un flag :
     - Vérifie que le joueur n'est pas banni (403).
     - Vérifie le format Regex CTF{...}.
-    - Vérifie le flag via verify_flag() (HMAC si dynamique, SHA-256 si statique).
+    - Vérifie le flag via verify_flag() (HMAC si dynamique, SHA-256 si statique) AVANT de vérifier un éventuel doublon.
     - Enregistre dans SOUMISSION avec l'IP réelle (X-Forwarded-For, type INET).
     - En base PostgreSQL, le trigger calcule points_attribues (First Blood + défi du jour) et badges.
-    - Arrête automatiquement le conteneur du joueur dès validation.
-    - Notifie en direct le Scoreboard via WebSocket.
+    - Arrête automatiquement le conteneur du joueur dès validation d'un flag correct (y compris en re-validation / démo).
+    - Notifie en direct le Scoreboard via WebSocket lors de la première validation.
     """
     if current_user.est_banni:
         raise HTTPException(
@@ -242,21 +282,8 @@ async def submit_challenge_flag(
     if not challenge or not challenge.est_actif:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Défi introuvable ou inactif.")
 
-    already_solved_query = select(Soumission).where(
-        Soumission.id_utilisateur == current_user.id_utilisateur,
-        Soumission.id_challenge == challenge_id,
-        Soumission.est_valide == True
-    )
-    already_solved = (await db.execute(already_solved_query)).scalar_one_or_none()
-    if already_solved:
-        return {
-            "is_valid": True,
-            "est_valide": True,
-            "points_awarded": 0,
-            "message": "Flag déjà validé ! Vous avez déjà obtenu les points pour ce défi.",
-            "is_first_blood": False
-        }
-
+    # Vérifier le flag AVANT de vérifier s'il a déjà été résolu :
+    # un faux flag ne doit JAMAIS être accepté, même si le joueur a déjà validé le défi par le passé.
     is_correct = verify_flag(
         clean_flag,
         challenge.type_flag,
@@ -264,6 +291,24 @@ async def submit_challenge_flag(
         current_user.id_utilisateur,
         challenge.id_challenge
     )
+
+    already_solved_query = select(Soumission).where(
+        Soumission.id_utilisateur == current_user.id_utilisateur,
+        Soumission.id_challenge == challenge_id,
+        Soumission.est_valide == True
+    )
+    already_solved = (await db.execute(already_solved_query)).scalar_one_or_none()
+
+    if is_correct and already_solved:
+        await _stop_active_instance_after_solve(db, current_user.id_utilisateur, challenge_id)
+        return {
+            "is_valid": True,
+            "est_valide": True,
+            "already_solved": True,
+            "points_awarded": 0,
+            "message": "Flag valide ! Défi déjà résolu (aucun point supplémentaire).",
+            "is_first_blood": False
+        }
 
     raw_ip = request.headers.get("X-Forwarded-For") or (request.client.host if request.client else None)
     client_ip = _sanitize_ip(raw_ip)
@@ -284,11 +329,13 @@ async def submit_challenge_flag(
         await db.rollback()
         err_str = str(exc)
         if "uq_soumission_valide" in err_str:
+            await _stop_active_instance_after_solve(db, current_user.id_utilisateur, challenge_id)
             return {
                 "is_valid": True,
                 "est_valide": True,
+                "already_solved": True,
                 "points_awarded": 0,
-                "message": "Flag déjà validé !",
+                "message": "Flag valide ! Défi déjà résolu (aucun point supplémentaire).",
                 "is_first_blood": False
             }
         if "joueur_banni" in err_str:
@@ -314,34 +361,7 @@ async def submit_challenge_flag(
     is_first_blood = points_awarded > challenge.points
 
     # Arrêt automatique du conteneur du joueur pour libérer les ressources
-    active_inst_query = select(Instance).where(
-        Instance.id_utilisateur == current_user.id_utilisateur,
-        Instance.id_challenge == challenge_id,
-        Instance.statut.in_(["creation", "en_ligne"])
-    )
-    active_inst = (await db.execute(active_inst_query)).scalar_one_or_none()
-    if active_inst:
-        cid = active_inst.container_id or active_inst.url_cible
-        now = datetime.now(timezone.utc)
-        lancement = active_inst.date_lancement
-        if lancement and lancement.tzinfo is None:
-            lancement = lancement.replace(tzinfo=timezone.utc)
-        active_inst.statut = "arretee"
-        active_inst.date_fin = max(now, lancement) if lancement else now
-        await db.commit()
-        if cid:
-            try:
-                stopped = await docker_manager.stop_instance(cid)
-                if not stopped:
-                    logger.warning(
-                        f"Arrêt auto après flag : l'orchestrateur a retourné False pour le conteneur {cid} "
-                        f"(instance #{active_inst.id_instance}, user #{current_user.id_utilisateur})."
-                    )
-            except Exception as stop_err:
-                logger.warning(
-                    f"Arrêt auto après flag : échec DELETE conteneur {cid} "
-                    f"(instance #{active_inst.id_instance}, user #{current_user.id_utilisateur}) : {stop_err}"
-                )
+    await _stop_active_instance_after_solve(db, current_user.id_utilisateur, challenge_id)
 
     try:
         await scoreboard_ws_manager.notify_flag_solved(
@@ -356,6 +376,7 @@ async def submit_challenge_flag(
     return {
         "is_valid": True,
         "est_valide": True,
+        "already_solved": False,
         "points_awarded": points_awarded,
         "is_first_blood": is_first_blood,
         "message": f"Bravo ! Flag validé avec succès (+{points_awarded} pts) !" + (" [FIRST BLOOD 🩸]" if is_first_blood else "")

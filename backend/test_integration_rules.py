@@ -560,6 +560,105 @@ def test_password_reset_with_totp():
     print("  ✅ Réinitialisation autonome du mot de passe via 2FA TOTP validée.")
 
 
+def test_flag_validation_on_already_solved_challenge():
+    print("[*] 11. Test validation de flag sur défi déjà résolu (rejet faux flag + arrêt auto si vrai flag)...")
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from backend.api.routes_challenges import submit_challenge_flag
+
+    async def _run_flag_checks():
+        player = Utilisateur(
+            id_utilisateur=12,
+            pseudo="mathieu_demo",
+            email="mathieu@ctf.local",
+            mot_de_passe_hash="dummy",
+            role="joueur",
+            est_banni=False,
+        )
+        chal = Challenge(
+            id_challenge=5,
+            titre="IDOR — API REST Étudiante",
+            description="Test",
+            id_categorie=1,
+            difficulte=1,
+            points=50,
+            type_flag="dynamique",
+            flag_hash=None,
+            type_acces="web",
+            est_actif=True,
+        )
+        prev_solve = Soumission(
+            id_utilisateur=12,
+            id_challenge=5,
+            est_valide=True,
+            points_attribues=50,
+        )
+        active_inst = Instance(
+            id_utilisateur=12,
+            id_challenge=5,
+            container_id="cid_demo_idor",
+            url_cible="https://42.chal.10-1-136-58.nip.io",
+            statut="en_ligne",
+            date_lancement=datetime.now(timezone.utc) - timedelta(minutes=2),
+            date_expiration=datetime.now(timezone.utc) + timedelta(minutes=58),
+        )
+        active_inst.id_instance = 42
+
+        fake_request = MagicMock()
+        fake_request.headers = {"X-Forwarded-For": "10.1.136.10"}
+        fake_request.client = MagicMock(host="172.20.0.250")
+
+        # 11a. Faux flag sur un défi DÉJÀ résolu -> DOIT être rejeté et NE PAS couper l'instance
+        fake_db_wrong = AsyncMock()
+        fake_db_wrong.get = AsyncMock(return_value=chal)
+        fake_db_wrong.add = MagicMock()
+        fake_db_wrong.commit = AsyncMock()
+        fake_db_wrong.refresh = AsyncMock()
+        solved_res = MagicMock()
+        solved_res.scalar_one_or_none.return_value = prev_solve
+        fake_db_wrong.execute = AsyncMock(return_value=solved_res)
+
+        with patch("backend.api.routes_challenges.docker_manager.stop_instance", new=AsyncMock(return_value=True)) as stop_mock:
+            res_wrong = await submit_challenge_flag(
+                challenge_id=5,
+                payload={"flag": "CTF{00000000000000000000000000000000}"},
+                request=fake_request,
+                current_user=player,
+                db=fake_db_wrong,
+            )
+            assert res_wrong["is_valid"] is False, f"Wrong flag on solved challenge must be rejected: {res_wrong}"
+            assert stop_mock.await_count == 0, "Instance must NOT be stopped on wrong flag"
+            assert active_inst.statut == "en_ligne"
+
+        # 11b. Vrai flag sur un défi DÉJÀ résolu (ex: démo) -> accepté (0 pt, already_solved=True) ET coupe l'instance
+        fake_db_right = AsyncMock()
+        fake_db_right.get = AsyncMock(return_value=chal)
+        fake_db_right.add = MagicMock()
+        fake_db_right.commit = AsyncMock()
+        inst_res = MagicMock()
+        inst_res.scalar_one_or_none.return_value = active_inst
+        fake_db_right.execute = AsyncMock(side_effect=[solved_res, inst_res])
+
+        good_flag = generate_dynamic_flag(player.id_utilisateur, chal.id_challenge)
+        with patch("backend.api.routes_challenges.docker_manager.stop_instance", new=AsyncMock(return_value=True)) as stop_mock:
+            res_right = await submit_challenge_flag(
+                challenge_id=5,
+                payload={"flag": good_flag},
+                request=fake_request,
+                current_user=player,
+                db=fake_db_right,
+            )
+            assert res_right["is_valid"] is True
+            assert res_right["already_solved"] is True
+            assert res_right["points_awarded"] == 0
+            assert fake_db_right.add.call_count == 0, "No duplicate valid submission should be inserted"
+            assert stop_mock.await_count == 1, "Active instance MUST be stopped when re-validating a correct flag"
+            stop_mock.assert_awaited_once_with("cid_demo_idor")
+            assert active_inst.statut == "arretee"
+
+    asyncio.run(_run_flag_checks())
+    print("  ✅ Validation de flag sur défi déjà résolu (rejet faux flag + arrêt auto) validée.")
+
+
 if __name__ == "__main__":
     print("=" * 60)
     print("🚀 VALIDATION DU BACKEND (ALIGNEMENT POSTGRESQL 16 & CONTRATS)")
@@ -574,6 +673,7 @@ if __name__ == "__main__":
     test_register_password_confirmation_and_mtls_timeout()
     test_totp_2fa_full_flow()
     test_password_reset_with_totp()
+    test_flag_validation_on_already_solved_challenge()
     print("=" * 60)
     print("🏆 TOUS LES TESTS D'INTÉGRATION BACKEND ONT RÉUSSI !")
     print("=" * 60)
