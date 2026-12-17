@@ -225,16 +225,16 @@ const categoriesProgress = computed(() => {
     >
       <!-- Tech Corner Brackets -->
       <span
-        class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+        class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none"
       ></span>
       <span
-        class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+        class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none"
       ></span>
       <span
-        class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+        class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none"
       ></span>
       <span
-        class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+        class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none"
       ></span>
 
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
@@ -493,23 +493,23 @@ const categoriesProgress = computed(() => {
         </div>
 
         <div
-          class="relative bg-[#162545]/40 border border-[#333f59] rounded-xl overflow-hidden backdrop-blur-sm"
+          class="relative bg-[#162545]/40 border border-[#333f59] rounded-xl backdrop-blur-sm"
         >
           <!-- Tech Brackets Accents -->
           <span
-            class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+            class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none z-10"
           ></span>
           <span
-            class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+            class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none z-10"
           ></span>
           <span
-            class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+            class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none z-10"
           ></span>
           <span
-            class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+            class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none z-10"
           ></span>
 
-          <div class="overflow-x-auto">
+          <div class="overflow-x-auto rounded-xl overflow-hidden">
             <table class="w-full text-left font-rajdhani border-collapse">
               <thead>
                 <tr
@@ -589,16 +589,16 @@ const categoriesProgress = computed(() => {
           class="relative bg-[#162545]/50 border border-[#333f59] rounded-xl p-6 backdrop-blur-sm space-y-4"
         >
           <span
-            class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+            class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none"
           ></span>
           <span
-            class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+            class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none"
           ></span>
           <span
-            class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+            class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none"
           ></span>
           <span
-            class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+            class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none"
           ></span>
 
           <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-3">
@@ -787,16 +787,16 @@ const categoriesProgress = computed(() => {
         >
           <!-- Tech Brackets Accents -->
           <span
-            class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+            class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none"
           ></span>
           <span
-            class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+            class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none"
           ></span>
           <span
-            class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+            class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none"
           ></span>
           <span
-            class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+            class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none"
           ></span>
 
           <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-3">
