@@ -384,21 +384,15 @@ const getRankDisplay = (rank) => {
 
     <!-- Leaderboard Table Container -->
     <div
-      class="relative bg-[#162545]/40 border border-[#333f59] rounded-lg p-6 backdrop-blur-sm space-y-6"
+      class="relative bg-[#162545]/40 border border-[#333f59] p-6 backdrop-blur-sm space-y-6"
     >
       <!-- Tech Corner Brackets -->
-      <span
-        class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-lg pointer-events-none"
-      ></span>
-      <span
-        class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-lg pointer-events-none"
-      ></span>
-      <span
-        class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-lg pointer-events-none"
-      ></span>
-      <span
-        class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-lg pointer-events-none"
-      ></span>
+      <div aria-hidden="true" class="pointer-events-none absolute -inset-px" style="margin: 0">
+        <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white"></span>
+        <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white"></span>
+        <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white"></span>
+        <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white"></span>
+      </div>
 
       <!-- Controls: Search & Tabs -->
       <div

@@ -294,21 +294,15 @@ const leaderboard = computed(() => {
     <!-- ========================================== -->
     <section v-if="dailyObjective" class="relative">
       <div
-        class="relative bg-[#162545]/50 border border-[#333f59] rounded-lg p-6 sm:p-8 backdrop-blur-sm"
+        class="relative bg-[#162545]/50 border border-[#333f59] p-6 sm:p-8 backdrop-blur-sm"
       >
         <!-- Tech Corner Accents (Cyberpunk brackets) -->
-        <span
-          class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-lg pointer-events-none"
-        ></span>
-        <span
-          class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-lg pointer-events-none"
-        ></span>
-        <span
-          class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-lg pointer-events-none"
-        ></span>
-        <span
-          class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-lg pointer-events-none"
-        ></span>
+        <div aria-hidden="true" class="pointer-events-none absolute -inset-px" style="margin: 0">
+          <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white"></span>
+          <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white"></span>
+          <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white"></span>
+          <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white"></span>
+        </div>
 
         <!-- Header Tag -->
         <div class="flex items-center gap-2 mb-3">
@@ -588,21 +582,15 @@ const leaderboard = computed(() => {
         <div
           v-for="track in upcomingTracks"
           :key="track.category"
-          class="relative bg-[#162545]/30 border border-[#333f59] rounded-lg p-5 sm:p-6 space-y-4"
+          class="relative bg-[#162545]/30 border border-[#333f59] p-5 sm:p-6 space-y-4"
         >
           <!-- Tech Corners -->
-          <span
-            class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-amber-400/70 rounded-tl-lg pointer-events-none"
-          ></span>
-          <span
-            class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-amber-400/70 rounded-tr-lg pointer-events-none"
-          ></span>
-          <span
-            class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-amber-400/70 rounded-bl-lg pointer-events-none"
-          ></span>
-          <span
-            class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-amber-400/70 rounded-br-lg pointer-events-none"
-          ></span>
+          <div aria-hidden="true" class="pointer-events-none absolute -inset-px" style="margin: 0">
+            <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-amber-400/70"></span>
+            <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-amber-400/70"></span>
+            <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-amber-400/70"></span>
+            <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-amber-400/70"></span>
+          </div>
 
           <!-- Track Header -->
           <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-3">
@@ -702,21 +690,15 @@ const leaderboard = computed(() => {
 
       <!-- Leaderboard Box with Tech Corner Brackets -->
       <div
-        class="relative bg-[#162545]/40 border border-[#333f59] rounded-lg p-4 sm:p-6 backdrop-blur-sm"
+        class="relative bg-[#162545]/40 border border-[#333f59] p-4 sm:p-6 backdrop-blur-sm"
       >
         <!-- Tech Corners -->
-        <span
-          class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-lg pointer-events-none"
-        ></span>
-        <span
-          class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-lg pointer-events-none"
-        ></span>
-        <span
-          class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-lg pointer-events-none"
-        ></span>
-        <span
-          class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-lg pointer-events-none"
-        ></span>
+        <div aria-hidden="true" class="pointer-events-none absolute -inset-px" style="margin: 0">
+          <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white"></span>
+          <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white"></span>
+          <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white"></span>
+          <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white"></span>
+        </div>
 
         <!-- Table / Rows -->
         <div v-if="leaderboard.length > 0" class="divide-y divide-[#333f59]/60 font-rajdhani">
