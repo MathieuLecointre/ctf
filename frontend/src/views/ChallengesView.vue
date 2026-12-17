@@ -832,16 +832,16 @@ onUnmounted(() => {
           >
             <!-- Tech Brackets Accents -->
             <span
-              class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+              class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-lg pointer-events-none"
             ></span>
             <span
-              class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+              class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-lg pointer-events-none"
             ></span>
             <span
-              class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+              class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-lg pointer-events-none"
             ></span>
             <span
-              class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+              class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-lg pointer-events-none"
             ></span>
 
             <!-- Challenge Title -->
@@ -1179,16 +1179,16 @@ onUnmounted(() => {
           >
             <!-- Tech Brackets Accents -->
             <span
-              class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+              class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-lg pointer-events-none"
             ></span>
             <span
-              class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+              class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-lg pointer-events-none"
             ></span>
             <span
-              class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+              class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-lg pointer-events-none"
             ></span>
             <span
-              class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+              class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-lg pointer-events-none"
             ></span>
 
             <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-3">
@@ -1288,16 +1288,16 @@ onUnmounted(() => {
             >
               <!-- Tech Brackets Accents -->
               <span
-                class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"
+                class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-lg pointer-events-none"
               ></span>
               <span
-                class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"
+                class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-lg pointer-events-none"
               ></span>
               <span
-                class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"
+                class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-lg pointer-events-none"
               ></span>
               <span
-                class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"
+                class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-lg pointer-events-none"
               ></span>
 
               <!-- Panel Header with Active Instances Counter & PostgreSQL v1.4 Status Badge -->

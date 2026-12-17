@@ -328,14 +328,14 @@ const toggleChallengeStatus = async (chal) => {
     <!-- ========================================== -->
     <!-- 3. TABLEAU DE GESTION DES DÉFIS            -->
     <!-- ========================================== -->
-    <div class="relative bg-[#162545]/40 border border-[#333f59] rounded-xl overflow-hidden backdrop-blur-sm">
+    <div class="relative bg-[#162545]/40 border border-[#333f59] rounded-xl backdrop-blur-sm">
       <!-- Tech Corner Brackets -->
-      <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"></span>
-      <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"></span>
-      <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"></span>
-      <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"></span>
+      <span class="absolute -top-px -left-px w-4 h-4 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none z-10"></span>
+      <span class="absolute -top-px -right-px w-4 h-4 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none z-10"></span>
+      <span class="absolute -bottom-px -left-px w-4 h-4 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none z-10"></span>
+      <span class="absolute -bottom-px -right-px w-4 h-4 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none z-10"></span>
 
-      <div class="overflow-x-auto">
+      <div class="overflow-x-auto rounded-xl overflow-hidden">
         <table class="w-full text-left font-rajdhani border-collapse">
           <thead>
             <tr class="border-b border-[#333f59] text-xs font-bold uppercase tracking-wider text-slate-400 bg-[#0a1a2f]/60">
@@ -487,10 +487,10 @@ const toggleChallengeStatus = async (chal) => {
     >
       <div class="relative w-full max-w-2xl bg-[#162545] border-2 border-[#333f59] rounded-2xl p-6 sm:p-8 shadow-2xl space-y-6 my-8 font-inter">
         <!-- Tech Corner Accents -->
-        <span class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-white pointer-events-none"></span>
-        <span class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-white pointer-events-none"></span>
-        <span class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-white pointer-events-none"></span>
-        <span class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-white pointer-events-none"></span>
+        <span class="absolute -top-[2px] -left-[2px] w-5 h-5 border-t-2 border-l-2 border-white rounded-tl-2xl pointer-events-none"></span>
+        <span class="absolute -top-[2px] -right-[2px] w-5 h-5 border-t-2 border-r-2 border-white rounded-tr-2xl pointer-events-none"></span>
+        <span class="absolute -bottom-[2px] -left-[2px] w-5 h-5 border-b-2 border-l-2 border-white rounded-bl-2xl pointer-events-none"></span>
+        <span class="absolute -bottom-[2px] -right-[2px] w-5 h-5 border-b-2 border-r-2 border-white rounded-br-2xl pointer-events-none"></span>
 
         <!-- Modal Header -->
         <div class="flex items-center justify-between border-b border-[#333f59]/60 pb-4">

@@ -24,10 +24,10 @@ const notifStore = useNotificationStore()
         ]"
       >
         <!-- Tech Corner Accents -->
-        <span class="absolute top-0 left-0 w-2 h-2 border-t border-l border-white pointer-events-none"></span>
-        <span class="absolute top-0 right-0 w-2 h-2 border-t border-r border-white pointer-events-none"></span>
-        <span class="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-white pointer-events-none"></span>
-        <span class="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-white pointer-events-none"></span>
+        <span class="absolute -top-[2px] -left-[2px] w-3.5 h-3.5 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none"></span>
+        <span class="absolute -top-[2px] -right-[2px] w-3.5 h-3.5 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none"></span>
+        <span class="absolute -bottom-[2px] -left-[2px] w-3.5 h-3.5 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none"></span>
+        <span class="absolute -bottom-[2px] -right-[2px] w-3.5 h-3.5 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none"></span>
 
         <!-- Header: Title & Close -->
         <div class="flex items-center justify-between gap-3">
