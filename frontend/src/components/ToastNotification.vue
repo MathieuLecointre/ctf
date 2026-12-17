@@ -20,14 +20,16 @@ const notifStore = useNotificationStore()
           notifStore.activeToast.category === 'FIRST_BLOOD'
             ? 'border-[#ff3e3e] shadow-[#ff3e3e]/20'
             : 'border-[#7ec8ff] shadow-[#7ec8ff]/20',
-          'pointer-events-auto relative bg-[#162545]/95 border-2 rounded-xl p-4 shadow-2xl backdrop-blur-md font-inter space-y-2'
+          'pointer-events-auto relative bg-[#162545]/95 border-2 p-4 shadow-2xl backdrop-blur-md font-inter space-y-2'
         ]"
       >
         <!-- Tech Corner Accents -->
-        <span class="absolute -top-[2px] -left-[2px] w-3.5 h-3.5 border-t-2 border-l-2 border-white rounded-tl-xl pointer-events-none"></span>
-        <span class="absolute -top-[2px] -right-[2px] w-3.5 h-3.5 border-t-2 border-r-2 border-white rounded-tr-xl pointer-events-none"></span>
-        <span class="absolute -bottom-[2px] -left-[2px] w-3.5 h-3.5 border-b-2 border-l-2 border-white rounded-bl-xl pointer-events-none"></span>
-        <span class="absolute -bottom-[2px] -right-[2px] w-3.5 h-3.5 border-b-2 border-r-2 border-white rounded-br-xl pointer-events-none"></span>
+        <div aria-hidden="true" class="pointer-events-none absolute -inset-[2px]" style="margin: 0">
+          <span class="absolute top-0 left-0 w-2.5 h-2.5 border-t-2 border-l-2 border-white"></span>
+          <span class="absolute top-0 right-0 w-2.5 h-2.5 border-t-2 border-r-2 border-white"></span>
+          <span class="absolute bottom-0 left-0 w-2.5 h-2.5 border-b-2 border-l-2 border-white"></span>
+          <span class="absolute bottom-0 right-0 w-2.5 h-2.5 border-b-2 border-r-2 border-white"></span>
+        </div>
 
         <!-- Header: Title & Close -->
         <div class="flex items-center justify-between gap-3">
